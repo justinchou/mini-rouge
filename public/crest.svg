@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+<defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#fff6c0"/><stop offset="1" stop-color="#e7963d"/></linearGradient>
+<path id="ray" d="m50 3 4 21-4 5-4-5z" fill="url(#g)"/><g id="four"><use href="#ray"/><use href="#ray" transform="rotate(90 50 50)"/><use href="#ray" transform="rotate(180 50 50)"/><use href="#ray" transform="rotate(270 50 50)"/></g></defs>
+<circle cx="50" cy="50" r="33" fill="#152e40" stroke="#eab25e" stroke-width="2"/>
+<use href="#four"/><use href="#four" transform="rotate(45 50 50)"/>
+<circle cx="50" cy="50" r="18" fill="url(#g)"/><path fill="#9e4633" d="M50 35q2 12 15 15-13 1-15 15-2-13-15-15 12-2 15-15Z"/></svg>
