@@ -50,13 +50,13 @@ const server = createServer(async (req, res) => {
         '请从游戏页面发起请求',
         403
       )
+      const data = await body(req)
       if (path === '/api/logout') {
-        await logout(token)
-        res.setHeader('Set-Cookie', cookie + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')
+        await logout(token, data.username)
+        // 旧标签页的登出响应可能后到。只吊销本次令牌，避免覆盖其他标签刚登录的 Cookie。
         reply({ ok: true })
         return
       }
-      const data = await body(req)
       if (path === '/api/login' || path === '/api/register') {
         const key = req.socket.remoteAddress || 'local'
         const now = Date.now()

@@ -70,13 +70,13 @@ stage.onTravel = (stopped) => {
   if (stopped && stage.canMove) void send({ type: 'save' })
 }
 const sync = new Sync(
-  () => (playing ? file : undefined),
+  () => file,
   (data) => {
     moves = []
     targetSkill = undefined
     file = data
     popup = ''
-    stage.show(data.state, true)
+    if (playing) stage.show(data.state, true)
     render()
     notify('已接续最新存档')
   },
@@ -352,7 +352,12 @@ async function act(command: string) {
       }
       try {
         busy = true
-        enter(await request('state'))
+        const latest = await request('state')
+        if (latest.username !== file.username) {
+          file = latest
+          render()
+          notify('账号已更换，请确认后继续')
+        } else enter(latest)
       } catch (e) {
         if (e instanceof ResponseError) open('login')
         else notify('暂时无法连接游戏服务')
@@ -364,11 +369,26 @@ async function act(command: string) {
     }
     case 'logout':
       try {
-        await request('logout', {})
+        busy = true
+        const account = file?.username
+        const latest = await request('state')
+        if (latest.username !== account) {
+          file = latest
+          goHome()
+          notify('账号已更换，请确认后退出')
+          return
+        }
+        await request('logout', { username: account })
         file = undefined
         goHome()
-      } catch {
-        notify('退出失败，请重新连接后再试')
+      } catch (e) {
+        if (e instanceof ResponseError && e.code === 401) {
+          file = undefined
+          goHome()
+        } else notify('退出失败，请重新连接后再试')
+      } finally {
+        busy = false
+        control()
       }
       return
     case 'home':
@@ -576,7 +596,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) void sync.poll()
 })
 window.addEventListener('online', () => void sync.poll())
-window.addEventListener('offline', () => void sync.poll())
+window.addEventListener('offline', () => sync.offline())
 async function boot() {
   const session = request('state', undefined, 3600).catch(() => undefined)
   await stage.title()

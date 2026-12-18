@@ -99,8 +99,14 @@ export async function authenticate(username: unknown, password: unknown, registe
   return token
 }
 
-export async function logout(token: string) {
-  await db.execute('DELETE FROM adventure_sessions WHERE token_hash=?', [digest(token)])
+export async function logout(token: string, username: unknown) {
+  check(token && typeof username === 'string', '请先登录', 401)
+  const [result] = await db.execute<ResultSetHeader>(
+    `DELETE s FROM adventure_sessions s JOIN adventure_players p ON p.id=s.player_id
+     WHERE s.token_hash=? AND CAST(p.username AS BINARY)=CAST(? AS BINARY)`,
+    [digest(token), username]
+  )
+  check(result.affectedRows === 1, '当前账号已切换，请重新登录', 401)
 }
 
 function validate(cmd: Command) {
@@ -133,7 +139,7 @@ export async function session(token: string, cmd?: Command): Promise<ApiResponse
     const { username, version } = rows[0]
     const state: GameState = rows[0].state
     if (!cmd) return { username, state, events: [] }
-    check(cmd.username === undefined || cmd.username === username, '当前账号已切换，请重新登录', 401)
+    check(cmd.username === username, '当前账号已切换，请重新登录', 401)
     const hash = digest(JSON.stringify([cmd.version, cmd.action]))
     const [prior] = await c.execute<RowDataPacket[]>(
       'SELECT input_hash FROM adventure_action_logs WHERE player_id=? AND request_id=?',

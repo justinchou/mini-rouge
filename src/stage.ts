@@ -256,7 +256,7 @@ export class Stage {
         e.id,
         e.kind,
         { x, z },
-        -Math.PI / 2 - Math.atan2(z, x + 2),
+        e.kind === 'dragon' ? -0.81 : -Math.PI / 2 - Math.atan2(z, x + 2),
         e.kind === 'dragon' ? 1.15 : 1.18
       )
       a.visible = e.hp > 0
@@ -513,11 +513,11 @@ export class Stage {
       burst.position.copy(origin)
       this.w.scene.add(burst)
       const duration = (['attack', 'guard', 'hit'].includes(e.skill) ? 710 : 1020) / speed
-      const start = performance.now()
+      const start = this.time
       let hit = false
       return new Promise<void>((done) => {
         const tick = () => {
-          const t = clamp((performance.now() - start) / duration, 0, 1)
+          const t = clamp(((this.time - start) * 1000) / duration, 0, 1)
           if (t >= 1 || token !== this.cancelMotion) {
             actor.position.copy(old)
             burst.removeFromParent()

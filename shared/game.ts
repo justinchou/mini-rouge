@@ -96,7 +96,7 @@ export type BattleEvent = {
   mp: number
 }
 export type ApiResponse = { username: string; state: GameState; events: BattleEvent[] }
-export type Command = { username?: string; version: number; requestId: string; action: Action }
+export type Command = { username: string; version: number; requestId: string; action: Action }
 export type Item = {
   id: string
   name: string

@@ -55,6 +55,10 @@ export class Sync {
     this.lifetime++
     this.lost(false)
     clearInterval(this.timer)
+    this.timer = 0
+  }
+  offline() {
+    if (this.timer || this.active) this.lost(true)
   }
   private lost(value: boolean) {
     if (value === this.disconnected) return
@@ -63,7 +67,7 @@ export class Sync {
   }
   async poll() {
     const previous = this.current()
-    if (this.active || this.checking || !previous) return
+    if (!this.timer || this.active || this.checking || !previous) return
     this.checking = true
     const generation = this.lifetime
     try {
@@ -76,7 +80,7 @@ export class Sync {
       if (latest.state.version !== previous.state.version) this.restore(latest)
       this.lost(false)
     } catch (e) {
-      if (this.active || generation !== this.lifetime) return
+      if (this.active || generation !== this.lifetime || previous !== this.current()) return
       if (e instanceof ResponseError && e.code === 401) this.expired('请重新登录')
       else this.lost(true)
     } finally {
@@ -84,14 +88,14 @@ export class Sync {
     }
   }
   async act(state: GameState, action: Action): Promise<ApiResponse | null> {
-    if (this.busy) return null
+    const user = this.current()?.username
+    if (this.busy || !user) return null
     const command: Command = {
-      username: this.current()?.username,
+      username: user,
       action,
       requestId: uid(),
       version: state.version
     }
-    const user = this.current()?.username
     const generation = this.lifetime
     this.active = true
     let verify = false
@@ -100,6 +104,7 @@ export class Sync {
         try {
           if (verify) {
             const latest = await request('state')
+            if (generation !== this.lifetime) return null
             if (user !== latest.username) {
               this.expired('当前账号已切换')
               return null
@@ -111,12 +116,14 @@ export class Sync {
             }
           }
           const reply = await request('action', command)
+          if (generation !== this.lifetime) return null
           this.lost(false)
           return reply
         } catch (e) {
+          if (generation !== this.lifetime) return null
           if (e instanceof ResponseError) {
             if (e.code === 401) {
-              this.expired('登录已过期')
+              this.expired(e.message)
               return null
             }
             if (e.code !== 409) {
