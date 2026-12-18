@@ -51,6 +51,8 @@ export class Stage {
   private marks: { el: HTMLElement; point: Point; height: number }[] = []
   private walk: Pos[] = []
   private route = ''
+  private movedAt = 0
+  onTravel = (stopped: boolean) => {}
   private glow = markerMesh(0.76, 0x68ffef)
   private goal = markerMesh(0.34, 0xffda73)
   private focus?: { where: T.Vector3; pos: T.Vector3 }
@@ -123,6 +125,7 @@ export class Stage {
     return hero.ready
   }
   show(s: GameState, force = false) {
+    this.movedAt = 0
     const mode = s.battle
       ? 'battle'
       : s.panel?.kind === 'ending' && s.panel.step < 13
@@ -172,7 +175,28 @@ export class Stage {
     const spawn = s.position && this.w.canWalk(s.position.x, s.position.z) ? s.position : entry
     s.party.forEach((a, i) => {
       const p = this.add(a.id, a.id, spawn, Math.PI, 0.91)
-      if (i && distance(this.position, p.position) > 6) p.position.copy(spot(this.position))
+      if (i && distance(this.position, p.position) < 0.2) {
+        const offsets = [
+          [0, 1.14],
+          [-1.15, 0.85],
+          [1.15, 0.85],
+          [-1.15, -0.65],
+          [1.15, -0.65],
+          [0, -1.25],
+          [0, 2.28],
+          [0, -2.5]
+        ]
+        for (const [dx, dz] of offsets) {
+          const pos = { x: this.position.x + dx, z: this.position.z + dz }
+          if (
+            this.w.canWalk(pos.x, pos.z) &&
+            s.party.slice(0, i).every((m) => distance(this.pawns.get(m.id)!.position, pos) > 0.98)
+          ) {
+            p.position.copy(spot(pos))
+            break
+          }
+        }
+      }
     })
     this.labels.replaceChildren()
     this.marks = []
@@ -317,6 +341,13 @@ export class Stage {
       else if (this.w.canWalk(where.x, b)) where.z = b
       else hero.walking = false
       if (hero.walking) hero.rotation.y = Math.atan2(x, z)
+    }
+    if (hero.walking) {
+      if (!this.movedAt) this.onTravel(false)
+      this.movedAt = this.time
+    } else if (this.movedAt && this.time - this.movedAt > 0.9 && !next && !length) {
+      this.movedAt = 0
+      this.onTravel(true)
     }
     if (next && distance(where, next) < 0.04) {
       this.walk.shift()

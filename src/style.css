@@ -711,6 +711,11 @@ form label {
   box-shadow: 0 0 10px #f1b64a69;
   background: #35525e;
 }
+button.friend[data-do^='target:'] {
+  border: 1px solid var(--jade);
+  background: #26514c;
+  opacity: 1;
+}
 .friend.down {
   opacity: 0.58;
 }

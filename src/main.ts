@@ -64,6 +64,11 @@ stage.onNear = (id) => {
 stage.onArrival = (id) => {
   void send({ type: 'interact', id })
 }
+stage.onTravel = (stopped) => {
+  const status = base.querySelector('.synced')
+  if (status) status.textContent = stopped ? '保存中…' : '行进中'
+  if (stopped && stage.canMove) void send({ type: 'save' })
+}
 const sync = new Sync(
   () => (playing ? file : undefined),
   (data) => {

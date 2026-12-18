@@ -62,6 +62,7 @@ import {
   ITEMS,
   MAPS,
   POINTS,
+  ROLES,
   SHOP,
   objective,
   quests,
@@ -380,7 +381,7 @@ export function combat(s: GameState, moves: Move[], skill: Skill | undefined, fa
     .filter((e) => e.hp > 0)
     .map(
       (e) =>
-        `<div class="enemybar"><div class="spread"><b>${e.name}</b><span>${dragon ? '绳结 ' + b.rope + ' · 卡扣 ' + b.lock : e.hp + ' / ' + e.maxHp}</span></div><progress value="${e.hp}" max="${e.maxHp}"></progress><small class="${e.charge ? 'charge' : ''}">${e.intent}</small></div>`
+        `<div class="enemybar"><div class="spread"><b>${e.name}</b><span>${dragon ? '绳结 ' + b.rope + ' · 卡扣 ' + b.lock : e.hp + ' / ' + e.maxHp}</span></div><progress value="${e.hp}" max="${e.maxHp}"></progress><small class="${e.charge ? 'charge' : ''}">${e.intent.split(' · ')[0]} → ${e.target === 'all' ? '全队' : ROLES[e.target].name}</small></div>`
     )
     .join('')
   const actor = s.party.filter((a) => a.hp > 0)[moves.length]
@@ -388,7 +389,9 @@ export function combat(s: GameState, moves: Move[], skill: Skill | undefined, fa
     .map((a) => {
       const act = moves.find((o) => o.actor === a.id)
       const name = act ? skillsFor(s, a.id).find((sk) => sk.id === act.skill)?.name : ''
-      return `<div class="friend ${actor?.id === a.id ? 'active' : ''} ${a.hp ? '' : 'down'}">${badge(a.id)}${meter(a)}${name ? '<em>' + name + '</em>' : ''}</div>`
+      const selectable = skill?.targets.some((t) => t.id === a.id)
+      const tag = selectable ? 'button' : 'div'
+      return `<${tag} ${selectable ? 'data-do="target:' + a.id + '"' : ''} class="friend ${actor?.id === a.id ? 'active' : ''} ${a.hp ? '' : 'down'}">${badge(a.id)}${meter(a)}${name ? '<em>' + name + '</em>' : ''}</${tag}>`
     })
     .join('')
   let commands = ''
