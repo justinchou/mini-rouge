@@ -90,6 +90,7 @@ export class Pawn extends T.Group {
     this.playing?.fadeOut(0.16)
     this.playing = action
     action.reset().fadeIn(0.13)
+    if (key === 'Walk') action.timeScale = 2.25
     if (key === 'Attack') {
       action.setLoop(T.LoopOnce, 1)
       action.timeScale = 1.4

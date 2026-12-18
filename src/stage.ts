@@ -10,7 +10,8 @@ import {
   type MapId,
   type BattleEvent
 } from '../shared/game'
-import { distance, pathTo } from './path'
+import { distance, pathTo, PartyTrail } from './path'
+import { icon, actionIcon } from './ui'
 import { sound, music } from './music'
 
 type Mode = 'title' | 'explore' | 'battle' | 'rescue' | 'ending'
@@ -51,6 +52,7 @@ export class Stage {
   private marks: { el: HTMLElement; point: Point; height: number }[] = []
   private walk: Pos[] = []
   private route = ''
+  private trail = new PartyTrail()
   private movedAt = 0
   onTravel = (stopped: boolean) => {}
   private glow = markerMesh(0.76, 0x68ffef)
@@ -173,30 +175,9 @@ export class Stage {
     if (s.map === 'tower') this.w.setPointState('star', s.flags.star ? 'done' : 'inactive')
     const entry = this.w.entries?.[s.entry] ?? this.w.spawn
     const spawn = s.position && this.w.canWalk(s.position.x, s.position.z) ? s.position : entry
+    if (!this.pawns.has('hero')) this.trail.start(spawn, this.w.canWalk)
     s.party.forEach((a, i) => {
-      const p = this.add(a.id, a.id, spawn, Math.PI, 0.91)
-      if (i && distance(this.position, p.position) < 0.2) {
-        const offsets = [
-          [0, 1.14],
-          [-1.15, 0.85],
-          [1.15, 0.85],
-          [-1.15, -0.65],
-          [1.15, -0.65],
-          [0, -1.25],
-          [0, 2.28],
-          [0, -2.5]
-        ]
-        for (const [dx, dz] of offsets) {
-          const pos = { x: this.position.x + dx, z: this.position.z + dz }
-          if (
-            this.w.canWalk(pos.x, pos.z) &&
-            s.party.slice(0, i).every((m) => distance(this.pawns.get(m.id)!.position, pos) > 0.98)
-          ) {
-            p.position.copy(spot(pos))
-            break
-          }
-        }
-      }
+      this.add(a.id, a.id, i ? this.trail.behind(i) : spawn, Math.PI, 0.91)
     })
     this.labels.replaceChildren()
     this.marks = []
@@ -220,13 +201,13 @@ export class Stage {
         const obj = this.add('poi:' + id, key, point, 0, 0.93)
         obj.rotation.y = Math.atan2(this.position.x - point.x, this.position.z - point.z)
       }
-      if (done && landmark.kind === 'chest') continue
+      if (done && (landmark.kind === 'chest' || id === 'bridge')) continue
       const el = document.createElement('button')
       el.type = 'button'
       el.dataset.point = id
       el.ariaLabel = landmark.name
       el.className = 'marker ' + (highlighted ? 'quest' : landmark.kind)
-      el.innerHTML = `<i>${highlighted ? '!' : landmark.kind === 'exit' ? '➜' : landmark.kind === 'enemy' ? '⚔' : landmark.kind === 'chest' ? '✦' : landmark.kind === 'rest' ? '✚' : landmark.kind === 'shop' ? '◇' : '•'}</i><span>${landmark.name}</span>`
+      el.innerHTML = `<i>${highlighted ? '!' : icon(actionIcon(id), 15)}</i><span>${landmark.name}</span>`
       this.labels.append(el)
       this.marks.push({
         el,
@@ -349,7 +330,8 @@ export class Stage {
       this.movedAt = 0
       this.onTravel(true)
     }
-    if (next && distance(where, next) < 0.04) {
+    if (next && distance(where, next) <= 0.001) {
+      where.set(next.x, 0, next.z)
       this.walk.shift()
       if (!this.walk.length) {
         this.goal.visible = false
@@ -358,17 +340,16 @@ export class Stage {
         if (id) this.onArrival(id)
       }
     }
-    let leader = where
-    for (const member of this.state!.party.slice(1)) {
-      const a = this.pawns.get(member.id)!
-      const d = leader.distanceTo(a.position)
-      a.walking = d > 1.12
-      if (a.walking) {
-        a.rotation.y = Math.atan2(leader.x - a.position.x, leader.z - a.position.z)
-        a.position.lerp(leader, Math.min((d - 1.08) / d, (dt * 5.75) / d))
+    this.trail.advance(where)
+    this.state!.party.slice(1).forEach((member, i) => {
+      const actor = this.pawns.get(member.id)!
+      const mark = this.trail.behind(i + 1)
+      actor.walking = distance(actor.position, mark) > 0.001
+      if (actor.walking && this.w.canWalk(mark.x, mark.z)) {
+        actor.rotation.y = Math.atan2(mark.x - actor.position.x, mark.z - actor.position.z)
+        actor.position.set(mark.x, 0, mark.z)
       }
-      leader = a.position
-    }
+    })
     let best = 2.5,
       id = ''
     for (const m of this.marks) {

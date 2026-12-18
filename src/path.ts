@@ -20,7 +20,8 @@ export function pathTo(from: Pos, to: Pos, walk: (x: number, z: number) => boole
     [-1, 1],
     [-1, -1]
   ]
-  const key = (x: number, z: number) => Math.round(x / unit) * 10000 + Math.round(z / unit)
+  const key = (x: number, z: number) =>
+    Math.round((x - from.x) / unit) * 10000 + Math.round((z - from.z) / unit)
   visited.add(key(from.x, from.z))
   for (let i = 0; i < queue.length && i < 35000; i++) {
     const point = queue[i]
@@ -40,4 +41,52 @@ export function pathTo(from: Pos, to: Pos, walk: (x: number, z: number) => boole
     }
   }
   return []
+}
+
+// 记录最近几米的真实脚印，让队友按走过的距离排成一列。
+export class PartyTrail {
+  private points: Pos[] = []
+  private spacing = 1.08
+
+  start(at: Pos, walk: (x: number, z: number) => boolean) {
+    this.points = [{ x: at.x, z: at.z }]
+    // 读档时优先沿入口反方向排列，遇到窄道就选择可行的一侧。
+    for (const dir of [0, 1, -1, 2, -2, 3, -3, 4]) {
+      const dx = Math.sin((dir * Math.PI) / 4),
+        dz = Math.cos((dir * Math.PI) / 4)
+      const line = [this.points[0]]
+      for (let i = 1; i <= 36; i++) {
+        const x = at.x + i * 0.09 * dx,
+          z = at.z + i * 0.09 * dz
+        if (!walk(x, z)) break
+        line.push({ x, z })
+      }
+      if (line.length > this.points.length) this.points = line
+      if (line.length === 37) break
+    }
+  }
+  advance(at: Pos) {
+    const prev = this.points[0]
+    if (!prev || distance(at, prev) < 1e-5) return
+    this.points.unshift({ x: at.x, z: at.z })
+    let len = 0
+    for (let i = 1; i < this.points.length; i++) {
+      len += distance(this.points[i - 1], this.points[i])
+      if (len >= 3 * this.spacing) {
+        this.points.length = i + 1
+        break
+      }
+    }
+  }
+  behind(slot: number): Pos {
+    let left = slot * this.spacing
+    for (let i = 1; i < this.points.length; i++) {
+      const a = this.points[i - 1],
+        b = this.points[i]
+      const d = distance(a, b)
+      if (d >= left) return { x: a.x + ((b.x - a.x) * left) / d, z: a.z + ((b.z - a.z) * left) / d }
+      left -= d
+    }
+    return this.points.at(-1)!
+  }
 }
