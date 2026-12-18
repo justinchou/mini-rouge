@@ -1,0 +1,43 @@
+name: mini-rouge
+x-node: &node
+  image: node:22-alpine
+  working_dir: /app
+  volumes:
+    - .:/app
+    - modules:/app/node_modules
+  environment:
+    TZ: Asia/Shanghai
+
+services:
+  web:
+    <<: *node
+    command: npm run dev
+    ports:
+      - "${GAME_BIND:-127.0.0.1}:5190:5190"
+  api:
+    <<: *node
+    command: npm run server
+    environment:
+      TZ: Asia/Shanghai
+      DB_HOST: mysql_server
+      DB_PORT: "3306"
+      DB_NAME: mini_rouge_dev
+      DB_USER: mini_rouge_app
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    networks: [default, db]
+  browser:
+    <<: *node
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: tests/browser.Dockerfile
+    image: mini-rouge-browser
+    command: npm run test:browser
+    shm_size: 1gb
+
+networks:
+  db:
+    external: true
+    name: db_db
+volumes:
+  modules:

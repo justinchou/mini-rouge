@@ -1,0 +1,8 @@
+import { defineConfig } from 'vite'
+export default defineConfig({
+  server: {
+    proxy: { '/api': { target: 'http://api:3190' } },
+    fs: { deny: ['.env', '.env.*', '**/.git/**', '**/server/**', '**/tests/**', '**/local-docs/**', '**/art/**', '**/*.{crt,pem,key}'] }
+  },
+  build: { target: 'es2022' }
+})
