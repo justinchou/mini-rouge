@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
 export default defineConfig({
-  server: {
+  server: { allowedHosts: ['web'],
     proxy: { '/api': { target: 'http://api:3190' } },
     fs: { deny: ['.env', '.env.*', '**/.git/**', '**/server/**', '**/tests/**', '**/local-docs/**', '**/art/**', '**/*.{crt,pem,key}'] }
   },

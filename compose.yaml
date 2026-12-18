@@ -24,6 +24,7 @@ services:
       DB_NAME: mini_rouge_dev
       DB_USER: mini_rouge_app
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_PUBLIC_KEY_B64: ${DB_PUBLIC_KEY_B64:?Run scripts/setup-db.sh}
     networks: [default, db]
   browser:
     <<: *node
