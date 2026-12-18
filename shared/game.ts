@@ -1,0 +1,50 @@
+// 游戏存档、前后端交互协议与展示数据。坐标限定于当前地图的 XZ 平面。
+export type MapId = 'village'|'forest'|'mill'|'church'|'tower'
+export type Role = 'hero'|'ranger'|'mage'|'healer'
+export type Monster = 'boar'|'wolf'|'armor'|'rat'|'guard'|'ghost'|'watcher'|'sentinel'|'dragon'
+export type Pos = {x:number;z:number}
+export type Actor = {id:Role; name:string; job:string; level:number; xp:number; nextXp:number; hp:number; maxHp:number; mp:number; maxMp:number; atk:number; def:number; weapon:string|null; armor:string|null}
+export type Enemy = {id:string; kind:Monster; name:string; hp:number; maxHp:number; target:Role|'all'; intent:string; charge:boolean; armor:number}
+export type Battle = {
+  id:string; name:string; round:number; enemies:Enemy[]
+  // 幼龙的绳结、卡扣分别对应索引 rope / lock，数值为剩余耐久，非首领战为 0
+  rope:number; lock:number
+  defeated:boolean; hint:string
+  before:{party:Actor[];items:Record<string,number>}
+}
+export type Move = {actor:Role; skill:string; target:string}
+export type Skill = {id:string;name:string;description:string;cost:number;targets:{id:string;name:string}[];disabled?:string}
+export type Choice = {id:string;label:string}
+export type Panel = {
+  kind:'dialog'|'shop'|'puzzle'|'victory'|'ending'
+  title:string; text:string; speaker?:string; choices:Choice[]
+  // 无选项时点“下一步”，有选项时提交对应 id；仅 canClose 时可关闭
+  canClose:boolean; point:string; step:number
+}
+export type GameState = {
+  version:number; map:MapId; position:Pos|null; entry:string
+  party:Actor[]; gold:number; items:Record<string,number>
+  flags:Record<string,boolean>; puzzle:Record<string,number>
+  panel:Panel|null; battle:Battle|null; completed:boolean; plays:number
+}
+export type Action=(
+  | {type:'interact'|'choose'|'buy';id:string}
+  | {type:'equip'|'use';id:string;target?:Role}
+  | {type:'turn';moves:Move[]}
+  | {type:'close'|'next'|'restart'|'retry'|'retreat'|'save'}
+)&{position?:Pos}
+export type BattleEvent = {
+  actor:string; target:string; skill:string; text:string
+  kind:'attack'|'magic'|'heal'|'guard'|'item'|'rescue'|'miss'
+  // hp / mp 为本次事件的实际变化量，负值表示扣减
+  hp:number; mp:number
+}
+export type ApiResponse = {username:string; state:GameState; events:BattleEvent[]}
+export type Command = {username?:string; version:number; requestId:string; action:Action}
+export type Item = {id:string;name:string;description:string;price:number;slot:'weapon'|'armor'|'potion'|'quest';role?:Role;power:number}
+export type Landmark = {id:string;map:MapId;name:string;kind:'npc'|'shop'|'exit'|'chest'|'enemy'|'object'|'puzzle'|'rest';monster?:Monster}
+export const MAPS: Record<MapId,string> = { village:'晨曦村', forest:'迷雾森林', mill:'废弃磨坊', church:'古老教堂', tower:'遗忘钟楼' }
+export const ROLES = {
+  hero:{name:'雷恩',job:'勇者'},ranger:{name:'诺尔',job:'游侠'},mage:{name:'莉娅',job:'魔法师'},healer:{name:'米娅',job:'牧师'}
+}
+export { POINTS, visible, objective, ITEMS, SHOP, skillsFor, quests } from './data'
