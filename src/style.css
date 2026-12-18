@@ -1008,19 +1008,19 @@ kbd {
 }
 .atlas-map {
   position: relative;
-  height: min(55dvh, 430px);
+  height: clamp(230px, 55dvh, 430px);
   border-radius: 6px;
   overflow: hidden;
-  background: radial-gradient(ellipse at center, #425955, #213748 78%);
+  background: radial-gradient(ellipse at center, #526858, #243c42 83%);
+  box-shadow: inset 0 0 28px #071a29ae;
   border: 1px solid #6d7264;
 }
-.atlas-map:before {
-  content: '';
+.atlas-art {
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(90deg, #bfddb826 1px, transparent 1px), linear-gradient(#bfddb826 1px, transparent 1px);
-  background-size: 9% 12%;
+  height: 100%;
+  width: 100%;
+  pointer-events: none;
 }
 .rose {
   position: absolute;
@@ -1053,6 +1053,8 @@ kbd {
   box-shadow: 0 0 0 5px #8dffda22;
   pointer-events: none;
   translate: -50% -50%;
+  z-index: 2;
+  border: 1px solid #075650;
 }
 .atlas-key {
   text-align: center;

@@ -1,3 +1,4 @@
+import { atlas } from './atlas'
 import '@fontsource/cinzel-decorative/latin-900.css'
 import '@fontsource/cinzel/latin-700.css'
 import '@fontsource/noto-serif-sc/600.css'
@@ -7,10 +8,8 @@ import { Sync, request, ResponseError } from './client'
 import * as ui from './ui'
 import { resume, sound, toggleAudio } from './music'
 import {
-  POINTS,
   MAPS,
   objective,
-  visible,
   skillsFor,
   type GameState,
   type ApiResponse,
@@ -85,7 +84,6 @@ const sync = new Sync(
       ? `<div class="offline">${ui.icon('retry')}<strong>连接中断 · 冒险暂停</strong><p>正在重新连接游戏服务…</p></div>`
       : ''
     stage.paused = offline
-    if (offline) stop()
     control()
   },
   (message) => {
@@ -110,24 +108,11 @@ function control() {
 }
 function stop() {
   keys.clear()
-  stage.cancel()
+  // 暂停期间不接受持续按键，保留已选中的自动寻路目标。
+  if (stage.paused) stage.input = { x: 0, z: 0 }
+  else stage.cancel()
   const stick = document.querySelector<HTMLElement>('.stick i')
   if (stick) stick.style.transform = ''
-}
-function atlas(s: GameState) {
-  const q = objective(s)
-  const pos = stage.position
-  const points = stage.points.filter(
-    (p) => visible(s, p.id) && !(POINTS[p.id].kind === 'chest' && !s.flags[p.id])
-  )
-  const coord = (x: number, z: number) => `left:${50 + x * 3.6}%;top:${50 + z * 2.77}%`
-  const plain = `<div class="atlas-map"><div class="rose">N<br>↑</div>${points.map((p) => `<button style="${coord(p.x, p.z)}" class="pin ${q.ids.includes(p.id) ? 'goldpin' : ''}" data-do="poi:${p.id}">${ui.icon(ui.actionIcon(p.id) ?? 'star', 14)} ${POINTS[p.id].name}</button>`).join('')}<div class="player-dot" style="${coord(pos.x, pos.z)}"></div></div>`
-  return ui.windowBox(
-    MAPS[s.map] + ' · 区域地图',
-    'map',
-    plain + `<p class="atlas-key">◆ 所在位置　·　点选地标前往</p>`,
-    'wide atlas'
-  )
 }
 function renderLayer() {
   layer.innerHTML = ''
@@ -148,7 +133,7 @@ function renderLayer() {
         layer.innerHTML = ui.journal(s)
         break
       case 'atlas':
-        layer.innerHTML = atlas(s)
+        layer.innerHTML = atlas(s, stage.points, stage.position)
         break
       case 'restart':
         layer.innerHTML = ui.windowBox(
@@ -371,20 +356,14 @@ async function act(command: string) {
       try {
         busy = true
         const account = file?.username
-        const latest = await request('state')
-        if (latest.username !== account) {
-          file = latest
-          goHome()
-          notify('账号已更换，请确认后退出')
-          return
-        }
         await request('logout', { username: account })
         file = undefined
         goHome()
       } catch (e) {
         if (e instanceof ResponseError && e.code === 401) {
-          file = undefined
+          file = await request('state').catch(() => undefined)
           goHome()
+          if (file) notify('账号已更换，请确认后退出')
         } else notify('退出失败，请重新连接后再试')
       } finally {
         busy = false
