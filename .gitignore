@@ -1,0 +1,15 @@
+node_modules/
+dist/
+local-docs/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+*.blend[0-9]*
+__pycache__/
+*.pyc
+.venv/
+playwright-report/
+test-results/
+*.tsbuildinfo
