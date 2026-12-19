@@ -53,6 +53,8 @@ export function roomVisible(s: GameState, id: string) {
 
 export function roomObjective(s: GameState) {
   const room = s.room!
+  if (room === 'post' && s.flags.mailbag && !s.flags.mailDelivered)
+    return { text: '出门去广场西边的钟匠小屋送信', ids: ['postExit'] }
   if (room === 'chime' && s.flags.mailbag && !s.flags.mailDelivered)
     return { text: '把信放进钟匠的信匣', ids: ['letterTray'] }
   if (room === 'grain' && s.flags.pawMarks) return { text: '沿着麦粒找找牙印', ids: ['gnawed'] }

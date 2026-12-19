@@ -73,6 +73,19 @@ test('后排战士掩护时，群攻保留每个原目标，施招者倒下后�
   assert.equal(charged[1].target, 'ranger')
   assert.equal(charged[1].guarded, false)
 })
+test('教堂战按实际阵容提示雷鸣或破甲箭', () => {
+  const s = initialState('mage')
+  s.party[0].name = '晨钟'
+  join(s, 'ranger')
+  join(s, 'hero')
+  begin(s, 'guard')
+  assert.match(s.battle!.hint, /晨钟的雷鸣/)
+  const legacy = initialState()
+  join(legacy, 'ranger')
+  begin(legacy, 'guard')
+  assert.match(legacy.battle!.hint, /破甲箭/)
+  assert.doesNotMatch(legacy.battle!.hint, /雷鸣/)
+})
 test('旧回合按原指令顺序与目标结算，下一战启用布阵', () => {
   const s = bridge()
   delete s.battle!.formation

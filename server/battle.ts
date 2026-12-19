@@ -73,7 +73,7 @@ const fights: Record<string, Fight> = {
   },
   guard: {
     name: '惊醒的守卫',
-    hint: '雷鸣克制铜甲。没有魔法师，也可以先破甲再合力攻击。',
+    hint: '先用破甲箭削弱守卫的铜甲，再合力攻击。',
     xp: 48,
     gold: 36,
     pack: [
@@ -183,6 +183,10 @@ export function begin(s: GameState, id: string) {
     s.battle.hint =
       '先用破甲箭削弱铁鬃。' +
       (s.party.some((a) => a.id === 'hero') ? '战士可以掩护队友。' : '冲锋时可以防御。')
+  if (id === 'guard') {
+    const mage = s.party.find((a) => a.id === 'mage')
+    if (mage) s.battle.hint = mage.name + '的雷鸣能击穿铜甲。让魔法师先出手，伙伴再合力攻击。'
+  }
   forecast(s)
 }
 
