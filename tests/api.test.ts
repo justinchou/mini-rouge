@@ -90,15 +90,37 @@ test('真实 MySQL 多端存档、去重与账号隔离', { skip: !local }, asyn
   async function act(action: Action) {
     state = (await call('action', cmd(action, state.version), a.cookie)).state
   }
-  const seal = ['2', '0', '1']
-  for (const id of ['elder', 'lamp', 'gate']) {
-    await act({ type: 'interact', id, position: { x: 0.5, z: -1 } })
-    while (state.panel) {
-      const p = state.panel
-      if (p.kind === 'puzzle') await act({ type: 'choose', id: seal.shift()! })
-      else await act(p.choices.length ? { type: 'choose', id: p.choices[0].id } : { type: 'next' })
+  // 模拟第一端没收到回包。第二端读档并用相同请求号重试，不能再次结算或回放。
+  async function replay(action: Action) {
+    const request = cmd(action, state.version)
+    const saved = await call('action', request, a.cookie)
+    state = (await call('state', undefined, b.cookie)).state
+    assert.equal(state.version, request.version + 1)
+    assert.deepEqual(state, saved.state)
+    const retried = await call('action', request, b.cookie)
+    assert.deepEqual(retried.state, state)
+    assert.deepEqual(retried.events, [])
+  }
+  async function visit(...ids: string[]) {
+    for (const id of ids) {
+      await act({ type: 'interact', id, position: { x: 0.5, z: -1 } })
+      const answers = ['2', '0', '1'] // 提灯和猎网
+      while (state.panel) {
+        const p = state.panel
+        if (p.kind === 'puzzle') await act({ type: 'choose', id: answers.shift()! })
+        else await act(p.choices.length ? { type: 'choose', id: p.choices[0].id } : { type: 'next' })
+      }
     }
   }
+  async function visitRoom(room: string, inside?: () => Promise<void>) {
+    await replay({ type: 'interact', id: room + 'Door' })
+    assert.equal(state.room, room)
+    await inside?.()
+    await replay({ type: 'interact', id: room + 'Exit' })
+    assert.equal(state.entry, room + 'Door')
+    assert.equal(state.room, undefined)
+  }
+  await visit('elder', 'lamp', 'gate')
   assert.equal(state.battle?.round, 1)
   assert.equal(state.battle?.before.party[0].name, '小满')
   await call('action', cmd({ type: 'rename', name: '不应生效' }, state.version), a.cookie, 422)
@@ -117,6 +139,60 @@ test('真实 MySQL 多端存档、去重与账号隔离', { skip: !local }, asyn
   const duplicate = await call('action', finish, a.cookie)
   assert.equal(duplicate.events.length, 0)
   assert.deepEqual(duplicate.state, done.state)
+
+  state = done.state
+  await act({ type: 'next' })
+  for (const room of ['elder', 'chime', 'inn', 'post']) await visitRoom(room)
+  await visitRoom('shop', async () => {
+    await act({ type: 'interact', id: 'shop' })
+    const money = state.gold
+    await replay({ type: 'buy', id: 'sword' })
+    assert.equal(state.gold, money - 25)
+    assert.equal(state.items.sword, 1)
+    await act({ type: 'close' })
+  })
+  await visit('forestExit', 'net', 'tracks')
+  await act({ type: 'equip', id: 'sword' })
+
+  for (const id of ['wolf', 'boar']) {
+    await visit(id)
+    if (id === 'wolf') await replay({ type: 'formation', order: ['ranger', 'hero'] })
+    assert.deepEqual(state.battle?.formation, ['ranger', 'hero'])
+    assert.equal(state.battle?.enemies[0].target, 'ranger')
+    while (state.battle) {
+      const target = state.battle.enemies.find((e) => e.hp > 0)!.id
+      const attack: Action = {
+        type: 'turn',
+        moves: [
+          { actor: 'ranger', skill: 'arrow', target },
+          { actor: 'hero', skill: 'slash', target }
+        ]
+      }
+      if (state.battle.round === 1) {
+        await replay(attack)
+        assert.equal(state.battle.round, 2)
+        assert.deepEqual(state.lastFormation, ['ranger', 'hero'])
+        const swap = cmd({ type: 'formation', order: ['hero', 'ranger'] }, state.version)
+        await call('action', swap, b.cookie, 422)
+        assert.deepEqual((await call('state', undefined, a.cookie)).state, state)
+      } else await act(attack)
+    }
+    await act({ type: 'next' })
+  }
+  await visit('bridge', 'toMill')
+  for (const room of ['machine', 'grain']) await visitRoom(room)
+  await visit('flour', 'millBack', 'toVillage')
+  await visitRoom('baker', async () => {
+    assert.equal(state.items.flour, 1)
+    const before = state
+    await replay({ type: 'interact', id: 'baker' })
+    assert.equal(state.room, 'baker')
+    assert.equal(state.items.flour, undefined)
+    assert.equal(state.gold, before.gold + 40)
+    assert.equal(state.items.herb, before.items.herb + 3)
+    await act({ type: 'next' })
+  })
+
   await call('logout', {}, a.cookie, 401)
   const logout = { username: account.username }
   const stale = await call('logout', logout, c.cookie, 401)
@@ -125,5 +201,5 @@ test('真实 MySQL 多端存档、去重与账号隔离', { skip: !local }, asyn
   const closedSession = await call('logout', logout, a.cookie)
   assert.equal(closedSession.cookie, '')
   await call('state', undefined, a.cookie, 401)
-  assert.equal((await call('state', undefined, b.cookie)).state.version, done.state.version)
+  assert.deepEqual((await call('state', undefined, b.cookie)).state, state)
 })
