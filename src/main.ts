@@ -177,12 +177,40 @@ function open(id = '') {
   base.inert = !!popup
   control()
 }
+// 字体载入和屏幕转向都可能改变文字与可视区域的宽度。
+const saveLabelSize = new ResizeObserver(() => {
+  const label = base.querySelector<HTMLElement>('.save-label')
+  if (!label) return
+  label.getAnimations().forEach((a) => a.cancel())
+  const distance = label.getBoundingClientRect().width - label.parentElement!.getBoundingClientRect().width
+  if (distance <= 0) return
+  const duration = 1400 + Math.max(1200, distance * 32)
+  const hold = 700 / duration
+  const start = 'translateX(0)'
+  const end = `translateX(-${distance}px)`
+  label.animate(
+    [
+      { transform: start },
+      { transform: start, offset: hold },
+      { transform: end, offset: 1 - hold },
+      { transform: end }
+    ],
+    { duration, iterations: Infinity, direction: 'alternate', delay: 700 }
+  )
+})
 function render() {
   const s = file?.state
   base.inert = !!popup
+  saveLabelSize.disconnect()
   if (['create', 'restart', 'overwrite'].includes(popup)) base.innerHTML = ''
-  else if (!playing || !s) base.innerHTML = ui.title(file)
-  else if (s.battle) {
+  else if (!playing || !s) {
+    base.innerHTML = ui.title(file)
+    const label = base.querySelector<HTMLElement>('.save-label')
+    if (label) {
+      saveLabelSize.observe(label)
+      saveLabelSize.observe(label.parentElement!)
+    }
+  } else if (s.battle) {
     stage.select(battleOrder(s).filter((p) => p.hp > 0)[moves.length]?.id || '')
     base.innerHTML = ui.combat(s, moves, targetSkill, fast)
   } else if (s.panel) base.innerHTML = ui.dialogue(s)

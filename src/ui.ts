@@ -166,7 +166,7 @@ export function title(data?: { username: string; state: GameState }) {
    </div>
    <div class="title-actions">
     ${button('start', data ? (data.state.flags.creating ? '创建主角' : '继续冒险') : '开始冒险', 'sword', 'gold')}
-    ${data ? button('account', esc(data.username) + ' · ' + MAPS[data.state.map], 'user', 'dark') : button('login', '读取存档', 'book', 'dark')}
+    ${data ? button('account', `<span class="save-label">${esc(data.username)} · ${MAPS[data.state.map]}</span>`, 'user', 'dark') : button('login', '读取存档', 'book', 'dark')}
     <button data-do="help" class="plain">${icon('help', 16)} 玩法指南</button>
    </div>
   </section>

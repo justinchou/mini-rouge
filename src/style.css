@@ -426,11 +426,39 @@ h3 {
     inset 0 0 0 4px #b59d674d;
   color: #fde5b4;
 }
-.title-actions span {
+.title-actions .btn > span {
   max-width: 80%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.title-actions .btn[data-do='account'] {
+  min-width: 0;
+  padding-inline: 30px;
+  text-indent: 0;
+}
+.title-actions [data-do='account'] > span {
+  min-width: 0;
+  max-width: none;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.save-label {
+  display: block;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .save-label {
+    width: max-content;
+    white-space: nowrap;
+  }
+}
+@media (max-height: 420px) and (prefers-reduced-motion: reduce) {
+  .save-label {
+    font-size: 14px;
+    line-height: 1.25;
+    letter-spacing: normal;
+  }
 }
 .plain {
   color: #f3e6c7;
