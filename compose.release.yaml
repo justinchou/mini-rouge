@@ -1,0 +1,39 @@
+# 在本机为 GCE 的 x86_64 实例预构建三个镜像。
+services:
+  web:
+    platform: linux/amd64
+    image: mini-rouge-prod-web:latest
+  api:
+    platform: linux/amd64
+    image: mini-rouge-prod-api:latest
+  db:
+    platform: linux/amd64
+    image: mini-rouge-prod-db:latest
+    build:
+      context: .
+      dockerfile_inline: FROM mysql:8.0
+  package:
+    profiles: [package]
+    image: node:22-alpine
+    network_mode: none
+    working_dir: /work
+    volumes:
+      - ./compose.prod.yaml:/work/compose.prod.yaml:ro
+      - ./deploy:/work/deploy:ro
+      - ./local-docs/release:/out
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        scratch=$$(mktemp -d)
+        trap 'rm -rf "$$scratch"' EXIT
+        cat > "$$scratch/images.tar"
+        tar -tf "$$scratch/images.tar" | grep -Fx manifest.json
+        cd "$$scratch"
+        cp /work/compose.prod.yaml .
+        mkdir deploy
+        cp /work/deploy/backup.* /work/deploy/cloud-shell.sh /work/deploy/gce-startup.sh deploy/
+        tar -czf mini-rouge.tar.gz compose.prod.yaml deploy/backup.sh deploy/backup.service deploy/backup.timer images.tar
+        tar -cf /out/mini-rouge-gce.tar deploy/cloud-shell.sh deploy/gce-startup.sh mini-rouge.tar.gz
+        sha256sum "$$scratch/mini-rouge.tar.gz" /out/mini-rouge-gce.tar
