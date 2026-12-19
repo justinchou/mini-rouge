@@ -23,22 +23,55 @@ if (process.argv[2] === '--cleanup') {
 const mobile = process.env.QA_MOBILE === '1'
 let touch = mobile
 const profile = mobile ? 'mobile' : 'pc'
+const hero = mobile ? 'mage' : 'hero'
+const companion = mobile ? 'hero' : 'mage'
+const player = mobile ? '晨钟' : '小满'
+const peace = { wolf: [1, 2, 0], rat: [1, 0, 2], ghost: [2, 0, 1] }
+const encounters = new Set()
 const username = 'qa_' + profile + '_' + randomBytes(7).toString('hex')
 const password = randomBytes(16).toString('hex')
 const failures = []
-const browser = await chromium.launch({
-  executablePath: '/usr/bin/chromium',
-  args: [
-    '--no-sandbox',
-    '--ignore-gpu-blocklist',
-    '--enable-webgl',
-    '--enable-gpu',
-    '--disable-gpu-sandbox',
-    '--use-gl=angle',
-    '--use-angle=gl-egl'
-  ],
-  env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1', EGL_PLATFORM: 'surfaceless' }
-})
+const lite = process.env.QA_LITE === '1'
+const startBrowser = () =>
+  chromium.launch({
+    timeout: 120000,
+    executablePath: '/usr/bin/chromium',
+    args: [
+      '--no-sandbox',
+      '--disable-background-networking',
+      '--disable-extensions',
+      ...(lite
+        ? [
+            '--no-zygote',
+            '--single-process',
+            '--in-process-gpu',
+            '--renderer-process-limit=1',
+            '--disable-default-apps',
+            '--disable-component-update'
+          ]
+        : []),
+      '--ignore-gpu-blocklist',
+      '--enable-webgl',
+      '--enable-gpu',
+      '--disable-gpu-sandbox',
+      '--use-gl=angle',
+      '--use-angle=gl-egl'
+    ],
+    env: {
+      ...process.env,
+      LP_NUM_THREADS: lite ? '1' : '2',
+      LIBGL_ALWAYS_SOFTWARE: '1',
+      EGL_PLATFORM: 'surfaceless'
+    }
+  })
+let browser = await startBrowser()
+// 单进程 Chromium 无法在关闭最后一个上下文后继续复用。
+async function closeContext() {
+  if (lite) {
+    await browser.close()
+    browser = await startBrowser()
+  } else await page.context().close()
+}
 const startTime = Date.now()
 const log = (...args) => console.log(Math.round((Date.now() - startTime) / 1000) + 's', ...args)
 let page, state
@@ -47,7 +80,15 @@ const press = (element) => (touch ? element.tap() : element.click())
 const click = (id) => press(control(id))
 async function photo(label) {
   if (label === 'title' || label === 'finished') await page.waitForTimeout(800)
-  if (label === 'fork') await page.waitForTimeout(350)
+  if (label.startsWith('room-')) await page.waitForTimeout(400)
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().iterations === 1)
+        .map((a) => a.finished.catch(() => {}))
+    )
+  )
   await page.screenshot({ path: 'local-docs/qa-' + profile + '-' + label + '.png', timeout: 20000 })
 }
 async function response(path, trigger, action = '') {
@@ -72,12 +113,13 @@ async function act(type, id) {
 async function open(register) {
   const context = await browser.newContext({
     viewport: touch ? { width: 844, height: 390 } : { width: 960, height: 600 },
+    deviceScaleFactor: lite ? 0.6 : 1,
     isMobile: touch,
     hasTouch: touch,
     locale: 'zh-CN'
   })
   page = await context.newPage()
-  page.setDefaultTimeout(60000)
+  page.setDefaultTimeout(lite ? 150000 : 60000)
   // 试玩只取本次加载的版本，避免开发服务器在修改其他文件时刷新进行中的战斗。
   await page.routeWebSocket(/^ws:\/\/web:5190\/\?token=/, () => {})
   page.on('pageerror', (err) => {
@@ -95,11 +137,24 @@ async function open(register) {
   await page.locator('#auth input[name="password"]').fill(password)
   await response(register ? 'register' : 'login', () => press(page.locator('#auth [type=submit]')))
   log(register ? '创建独立试玩账号' : '新浏览器登录', username, '存档', state.version)
+  if (register) {
+    assert.equal(state.flags.creating, true)
+    const input = page.locator('#creator [name=name]')
+    await input.fill(player)
+    await click('role:ranger')
+    await click('role:' + hero)
+    assert.equal(await input.inputValue(), player)
+    await page.waitForTimeout(500)
+    await photo('create')
+    await response('action', () => press(page.locator('#creator [type=submit]')), 'create')
+    assert.equal(state.party[0].name, player)
+    assert.equal(state.party[0].id, hero)
+  }
 }
 
 async function transfer(label, visible) {
   const saved = state
-  await page.context().close()
+  await closeContext()
   touch = !touch
   await open(false)
   assert.deepEqual(state, saved)
@@ -133,7 +188,7 @@ async function loseReply() {
   await response('state', () => page.context().setOffline(false))
   assert.deepEqual(state, saved)
   await page.locator('.roundn').filter({ hasText: '第 2 回合' }).waitFor()
-  await page.context().close()
+  await closeContext()
   await open(false)
   assert.deepEqual(state, saved)
   await page.locator('.roundn').filter({ hasText: '第 2 回合' }).waitFor()
@@ -170,7 +225,14 @@ async function dialogue() {
       if (p.speaker === '晨曦村') await photo('sunrise')
     }
     if (p.choices.length) {
-      const choice = p.kind === 'puzzle' ? puzzles[p.point][seq++] : p.choices[0].id
+      const choice =
+        mobile && peace[p.point] && p.step >= 1
+          ? p.step === 1
+            ? 'peace'
+            : peace[p.point][p.step - 2]
+          : p.kind === 'puzzle'
+            ? puzzles[p.point][seq++]
+            : p.choices[0].id
       assert.notEqual(choice, undefined, p.point + ' 谜题中断')
       await act('choose', 'choose:' + choice)
     } else {
@@ -187,6 +249,31 @@ async function order(skill) {
 
 async function fight() {
   const { id, before } = state.battle
+  encounters.add(id)
+  if (id === 'watcher') {
+    const [a, b, ...others] = state.battle.formation
+    assert.equal(others.length, 2)
+    await click('arrange')
+    await click('swap:' + a)
+    await act('formation', 'swap:' + b)
+    assert.deepEqual(state.battle.formation, [b, a, ...others])
+    await photo('four-ranks')
+    await click('back')
+  }
+  if (id === 'sentinel' || id === 'dragon') assert.deepEqual(state.battle.formation, state.lastFormation)
+  if (id === 'boar') {
+    const start = state.battle.formation
+    await click('arrange')
+    await click('swap:' + start[0])
+    await act('formation', 'swap:' + start[1])
+    assert.equal(state.battle.enemies[0].target, start[1])
+    assert.deepEqual(state.battle.formation, [start[1], start[0]])
+    await photo('formation')
+    await click('swap:' + start[1])
+    await act('formation', 'swap:' + start[0])
+    assert.deepEqual(state.battle.formation, start)
+    await click('back')
+  }
   let failing = !mobile && id === 'gate'
   let transferred = false
   let count = 0
@@ -214,7 +301,9 @@ async function fight() {
       await transfer('dragon-resume', '.combat')
       transferred = true
     }
-    if ((await control('fast').innerText()).includes('1')) await click('fast')
+    if (b.round > 1) assert.equal(await control('arrange').count(), 0)
+    const normal = id === 'boar' && b.round <= 2 && !mobile
+    if ((await control('fast').innerText()).includes('1') !== normal) await click('fast')
     if (count === 1) {
       await photo('battle-' + id)
       if (failing) {
@@ -222,7 +311,7 @@ async function fight() {
         await click('undo')
       }
     }
-    const team = state.party.filter((a) => a.hp > 0)
+    const team = b.formation.map((id) => state.party.find((a) => a.id === id)).filter((a) => a.hp > 0)
     for (const a of team) {
       const active = page.locator('.lineup .active')
       await active.filter({ hasText: a.name }).waitFor()
@@ -230,6 +319,8 @@ async function fight() {
       const available = async (name) =>
         (await page.locator('[data-do="skill:' + name + '"]:visible:enabled').count()) > 0
       if (failing) await order('guard')
+      else if (id === 'boar' && a.id === 'hero' && b.round <= 2)
+        await order(b.round === 1 ? 'guard' : 'cover')
       else if (id === 'dragon') {
         if (await available('shoot')) await order('shoot')
         else if (!b.rope && (await available('spark'))) await order('spark')
@@ -238,6 +329,12 @@ async function fight() {
     }
     if (failing && b.round === 1) await loseReply()
     else await act('turn', 'turn')
+    if (!normal && !(failing && b.round === 1) && (failing || process.env.QA_SKIP === '1')) {
+      const skip = control('skip')
+      await skip.waitFor({ timeout: 1200 }).catch(() => {})
+      if (await skip.isVisible()) await skip.click({ timeout: 800 }).catch(() => {})
+    }
+    if (state.battle && state.battle.round > 1) assert.deepEqual(state.lastFormation, b.formation)
     if (state.battle && !state.battle.defeated) assert.equal(state.battle.round, b.round + 1)
   }
   if (id === 'dragon') assert.ok(transferred)
@@ -249,16 +346,10 @@ async function fight() {
 async function travel() {
   await control('lead').waitFor()
   const ids = await page.locator('#labels .quest').evaluateAll((nodes) => nodes.map((n) => n.dataset.point))
-  const id = ids.length > 1 ? (mobile ? 'toChurch' : 'toMill') : ids[0]
-  assert(id, '缺少主线目标')
+  assert.equal(ids.length, 1, '主线只有一处下一站')
+  const id = ids[0]
   log('前往', state.map, id, '存档', state.version)
-  if (ids.length > 1) {
-    assert(ids.includes(id))
-    await click('lead')
-    await control('poi:' + id).waitFor()
-    await photo('fork')
-  }
-  const req = await act('interact', ids.length > 1 ? 'poi:' + id : 'lead')
+  const req = await act('interact', 'lead')
   assert.equal(req.id, id)
   await dialogue()
   if (state.battle) await fight()
@@ -266,25 +357,101 @@ async function travel() {
   return id
 }
 
-async function shop() {
+async function gotoPoint(id) {
+  log('探访', id)
   await click('atlas')
-  await act('interact', 'poi:shop')
+  // 站在门口时，地图和下层的就近交互按钮会同时指向这扇门。
+  const pin = page.locator('.atlas-map [data-do="poi:' + id + '"]')
+  const request = await response('action', () => press(pin), 'interact')
+  assert.equal(request.postDataJSON().action.id, id)
+}
+async function visit(room, id) {
+  await gotoPoint(room + 'Door')
+  assert.equal(state.room, room)
+  await control('atlas').waitFor()
+  await page.waitForTimeout(500)
+  await photo('room-' + room)
+  await gotoPoint(id)
+  assert.equal(state.panel.point, room === 'baker' ? 'note' : id)
+  if (room === 'machine' || room === 'chime') {
+    await act('choose', 'choose:' + (room === 'machine' ? 'plus' : 'call'))
+    await act('close', 'close')
+  } else await dialogue()
+  if (room === 'post') {
+    await transfer('room-resume', '.hud')
+    await control('lead').filter({ hasText: '钟匠小屋' }).waitFor()
+  }
+  if (room === 'chime') {
+    await gotoPoint('letterTray')
+    await act('choose', 'choose:deliver')
+    assert.equal(state.flags.mailDelivered, true)
+    await photo('mail-delivered')
+    await dialogue()
+  }
+  await gotoPoint(room + 'Exit')
+  assert.equal(state.room, undefined)
+  assert.equal(state.entry, room + 'Door')
+  log('已探访', room)
+}
+async function shop() {
+  const item = mobile ? 'staff' : 'sword'
+  await gotoPoint('shopDoor')
+  assert.equal(state.room, 'shop')
+  await photo('room-shop')
+  await gotoPoint('mirror')
+  await act('choose', 'choose:' + item)
+  assert.equal(state.panel.preview, item)
+  await photo('mirror-preview')
+  await act('choose', 'choose:cancel')
+  assert.equal(state.party[0].weapon, null)
+  await gotoPoint('shop')
   const before = state.gold
-  await act('buy', 'buy:sword')
+  await act('buy', 'buy:' + item)
   assert.equal(state.gold, before - 25)
-  assert.equal(state.items.sword, 1)
+  assert.equal(state.items[item], 1)
   await photo('shop')
   await act('close', 'close')
   await control('bag').waitFor()
   if (mobile) await click('bag')
   else await page.keyboard.press('b')
   const attack = state.party[0].atk
-  await act('equip', 'equip:sword')
+  await act('equip', 'equip:' + item)
   assert.equal(state.party[0].atk, attack + 6)
-  assert.equal(state.party[0].weapon, 'sword')
+  assert.equal(state.party[0].weapon, item)
   await photo('bag')
   if (mobile) await click('back')
   else await page.keyboard.press('Escape')
+  await gotoPoint('shopExit')
+}
+
+async function deliverFlour() {
+  await gotoPoint('toVillage')
+  await gotoPoint('bakerDoor')
+  const gold = state.gold,
+    herbs = state.items.herb
+  await gotoPoint('baker')
+  assert.equal(state.gold, gold + 40)
+  assert.equal(state.items.herb, herbs + 3)
+  assert.ok(!state.items.flour)
+  await photo('baked')
+  await transfer('saved-bread', '.dialog')
+  await dialogue()
+  await gotoPoint('bakerExit')
+  await gotoPoint('bakerDoor')
+  await gotoPoint('baker')
+  assert.match(state.panel.text, /领到早餐/)
+  assert.equal(state.gold, gold + 40)
+  assert.equal(state.items.herb, herbs + 3)
+  await dialogue()
+  await gotoPoint('bakerExit')
+  await gotoPoint('innDoor')
+  await gotoPoint('hearth')
+  await act('choose', 'choose:ranger')
+  assert.match(state.panel.text, /诺尔/)
+  await photo('party-chat')
+  await act('close', 'close')
+  await gotoPoint('innExit')
+  await gotoPoint('forestExit')
 }
 
 // 和 Stage 一样将单帧推进限制在 60 毫秒，软件渲染较慢时也能停在桥面上。
@@ -352,27 +519,67 @@ try {
   await open(true)
   await control('lead').waitFor()
   await photo('village')
+  await click('pause')
+  const beforeRestart = structuredClone(state)
+  await click('restart')
+  await click('role:healer')
+  await page.locator('#creator [name=name]').fill('另一位')
+  await press(page.locator('#creator [type=submit]'))
+  await click('back')
+  await click('back')
+  await control('lead').waitFor()
+  assert.deepEqual(state, beforeRestart)
+  if (!mobile) {
+    await visit('elder', 'villageMap')
+    await visit('baker', 'baker')
+    await visit('inn', 'guestbook')
+    await visit('post', 'mailbag')
+    await visit('chime', 'sampleBell')
+  }
   for (let n = 0; !state.completed; n++) {
     assert(n < 55, '未能推进主线')
     const id = await travel()
     if (mobile && id === 'bridge') await resumeOnBridge()
     if (id === 'gate') {
+      log('村口教学完成')
       assert(state.party[0].level > 1)
       await shop()
     }
     if (id === 'net')
       assert.deepEqual(
         state.party.map((a) => a.id),
-        ['hero', 'ranger']
+        [hero, 'ranger']
       )
-    if (id === 'millBack') assert.equal(state.party[mobile ? 3 : 2].id, 'mage')
-    if (id === 'churchBack') assert.equal(state.party[mobile ? 2 : 3].id, 'healer')
-    if (id === (mobile ? 'churchBack' : 'millBack')) await transfer('third-member', '.hud')
-    if (id === (mobile ? 'toMill' : 'toChurch')) await transfer('second-route', '.hud')
+    if (id === 'toMill' && !mobile) {
+      await visit('machine', 'gears')
+      await visit('grain', 'pawMarks')
+      await gotoPoint('flour')
+      await dialogue()
+      assert.equal(state.items.flour, 1)
+    }
+    if (id === 'millBack') {
+      assert.equal(state.party[2].id, companion)
+      await transfer('third-member', '.hud')
+      if (!mobile) await deliverFlour()
+    }
+    if (id === 'churchBack') assert.equal(state.party[3].id, 'healer')
+    if (id === 'toChurch') await transfer('second-route', '.hud')
   }
   await page.locator('.finale').waitFor()
   assert.equal(state.completed, true)
+  assert.equal(encounters.size, mobile ? 7 : 10)
+  assert.equal(state.party[0].name, player)
   await photo('finished')
+  await click('home')
+  await click('account')
+  await click('rename')
+  const after = '云上'
+  await page.locator('#rename [name=name]').fill(after)
+  await response('action', () => press(page.locator('#rename [type=submit]')), 'rename')
+  assert.ok(state.completed)
+  assert.equal(state.party[0].name, after)
+  await click('account')
+  await page.locator('.profile').filter({ hasText: after }).waitFor()
   assert.deepEqual(failures, [])
   log('完成第一章，存档版本', state.version)
 } catch (e) {
