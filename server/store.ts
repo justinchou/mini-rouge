@@ -6,6 +6,7 @@ import { check, ApiError } from './errors'
 import { initialAccount, advance } from './engine'
 
 const env = process.env
+const production = env.NODE_ENV === 'production'
 export const db = createPool({
   host: env.DB_HOST,
   port: Number(env.DB_PORT || 3306),
@@ -14,7 +15,7 @@ export const db = createPool({
   password: env.DB_PASSWORD,
   charset: 'utf8mb4_general_ci',
   serverPublicKey: env.DB_PUBLIC_KEY_B64 ? Buffer.from(env.DB_PUBLIC_KEY_B64, 'base64') : undefined,
-  connectionLimit: 8,
+  connectionLimit: production ? 4 : 8,
   timezone: '+08:00',
   dateStrings: true
 })
@@ -43,12 +44,26 @@ async function transaction<T>(run: (c: PoolConnection) => Promise<T>) {
 }
 
 const digest = (s: string) => createHash('sha256').update(s).digest('hex')
-function derive(password: string, salt: string): Promise<Buffer> {
-  return new Promise((resolve, reject) =>
-    scrypt(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 }, (err, key) =>
-      err ? reject(err) : resolve(key)
+// 单次 scrypt 需要约 32 MiB。小内存实例串行计算，允许少量突发登录排队。
+const waiting: (() => void)[] = []
+let hashing = false
+async function derive(password: string, salt: string): Promise<Buffer> {
+  if (production && hashing) {
+    check(waiting.length < 6, '登录繁忙，请稍后再试', 429)
+    await new Promise<void>((resolve) => waiting.push(resolve))
+  }
+  hashing = true
+  try {
+    return await new Promise<Buffer>((resolve, reject) =>
+      scrypt(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 }, (err, key) =>
+        err ? reject(err) : resolve(key)
+      )
     )
-  )
+  } finally {
+    const next = waiting.shift()
+    if (next) next()
+    else hashing = false
+  }
 }
 export const lifetime = 30 * 86400
 
@@ -117,6 +132,21 @@ function validate(cmd: Command) {
   check(typeof cmd.requestId === 'string' && /^[a-zA-Z0-9_:.\-]{1,96}$/.test(cmd.requestId), '无效请求号')
   const a = cmd.action
   check(a && typeof a === 'object' && typeof a.type === 'string', '操作格式错误')
+}
+
+// 轮询时只比较已认证玩家的版本。即使版本相同也返回用户名，以识别其他标签页切换账号。
+export async function readState(token: string, knownVersion: string | null) {
+  if (knownVersion === null) return session(token)
+  check(token, '请先登录', 401)
+  const [rows] = await db.execute<RowDataPacket[]>(
+    `SELECT p.username,p.version FROM adventure_sessions s JOIN adventure_players p ON p.id=s.player_id
+     WHERE s.token_hash=? AND s.expires_at_ms>?`,
+    [digest(token), Date.now()]
+  )
+  check(rows[0], '登录已过期，请重新登录', 401)
+  const { username, version } = rows[0]
+  if (String(version) === knownVersion) return { username, version }
+  return session(token)
 }
 
 // 对同一玩家串行提交。一笔事务内检查请求号、写存档和记录操作。

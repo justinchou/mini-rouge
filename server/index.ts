@@ -1,9 +1,27 @@
 import { createServer, type IncomingMessage } from 'node:http'
+import { isIP } from 'node:net'
 import { ApiError, check } from './errors'
-import { authenticate, db, lifetime, logout, migrate, session } from './store'
+import { authenticate, db, lifetime, logout, migrate, readState, session } from './store'
 
 const cookie = 'mini_rouge_session='
+const secure = process.env.NODE_ENV === 'production' ? '; Secure' : ''
 const attempts = new Map<string, number[]>()
+function limitLogin(req: IncomingMessage) {
+  const ip = req.headers['x-real-ip']
+  const key =
+    process.env.TRUST_PROXY === '1' && typeof ip === 'string' && isIP(ip)
+      ? ip
+      : req.socket.remoteAddress || 'local'
+  const now = Date.now()
+  const recent = attempts.get(key)?.filter((t) => t > now - 60000) ?? []
+  check(recent.length < 24, '尝试次数过多，请稍后再试', 429)
+  recent.push(now)
+  // 按最近访问顺序保留有限个来源，避免公网地址长期累积。
+  attempts.delete(key)
+  if (attempts.size >= 4096) attempts.delete(attempts.keys().next().value!)
+  attempts.set(key, recent)
+}
+
 async function body(req: IncomingMessage) {
   check(req.headers['content-type']?.split(';')[0] === 'application/json', '请使用 JSON 提交', 415)
   const bytes: Buffer[] = []
@@ -25,7 +43,7 @@ const server = createServer(async (req, res) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.setHeader('Cache-Control', 'no-store')
   const reply = (data: unknown) => res.end(JSON.stringify(data))
-  const path = req.url?.split('?')[0]
+  const [path, query] = (req.url ?? '').split('?')
   const token =
     req.headers.cookie
       ?.split(/;\s*/)
@@ -39,7 +57,7 @@ const server = createServer(async (req, res) => {
         return
       }
       if (path === '/api/state') {
-        reply(await session(token))
+        reply(await readState(token, new URLSearchParams(query).get('version')))
         return
       }
     }
@@ -58,17 +76,12 @@ const server = createServer(async (req, res) => {
         return
       }
       if (path === '/api/login' || path === '/api/register') {
-        const key = req.socket.remoteAddress || 'local'
-        const now = Date.now()
-        const recent = attempts.get(key)?.filter((t) => t > now - 60000) ?? []
-        check(recent.length < 24, '尝试次数过多，请稍后再试', 429)
-        recent.push(now)
-        attempts.set(key, recent)
+        limitLogin(req)
         const authToken = await authenticate(data.username, data.password, path === '/api/register')
         const result = await session(authToken)
         res.setHeader(
           'Set-Cookie',
-          cookie + authToken + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + lifetime
+          cookie + authToken + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + lifetime + secure
         )
         reply(result)
         return

@@ -38,7 +38,9 @@ test('真实 MySQL 多端存档、去重与账号隔离', { skip: !local }, asyn
     })
     const result = (await r.json()) as ApiResponse & { error?: string }
     assert.equal(r.status, status, path + ' ' + (result.error || ''))
-    return { cookie: r.headers.get('set-cookie')?.split(';')[0] ?? '', ...result }
+    const setCookie = r.headers.get('set-cookie') ?? ''
+    if (setCookie) assert.equal(setCookie.includes('; Secure'), process.env.NODE_ENV === 'production')
+    return { cookie: setCookie.split(';')[0], ...result }
   }
   await call('state', undefined, '', 401)
   const a = await call('register', account)
@@ -51,6 +53,15 @@ test('真实 MySQL 多端存档、去重与账号隔离', { skip: !local }, asyn
   created.push(other.username)
   assert.ok(a.state.flags.creating)
   assert.deepEqual(a.state, b.state)
+  const poll = 'state?version=' + a.state.version
+  await call(poll, undefined, '', 401)
+  for (const player of [a, c]) {
+    assert.deepEqual(await call(poll, undefined, player.cookie), {
+      cookie: '',
+      username: player.username,
+      version: player.state.version
+    })
+  }
   const cmd = (action: Action, version: number): Command => ({
     action,
     requestId: randomUUID(),
@@ -61,6 +72,7 @@ test('真实 MySQL 多端存档、去重与账号隔离', { skip: !local }, asyn
   await call('action', cmd({ type: 'create', role: 'hero', name: ' ' }, a.state.version), a.cookie, 422)
   const create = cmd({ type: 'create', role: 'hero', name: '朝霞' }, a.state.version)
   const initial = (await call('action', create, a.cookie)).state
+  assert.deepEqual((await call(poll, undefined, b.cookie)).state, initial)
   assert.equal(initial.map, 'village')
   assert.equal(initial.party[0].name, '朝霞')
   assert.deepEqual((await call('action', create, b.cookie)).state, initial)
@@ -201,5 +213,6 @@ test('真实 MySQL 多端存档、去重与账号隔离', { skip: !local }, asyn
   const closedSession = await call('logout', logout, a.cookie)
   assert.equal(closedSession.cookie, '')
   await call('state', undefined, a.cookie, 401)
+  await call('state?version=' + state.version, undefined, a.cookie, 401)
   assert.deepEqual((await call('state', undefined, b.cookie)).state, state)
 })

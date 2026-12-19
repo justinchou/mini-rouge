@@ -18,6 +18,30 @@ function connect() {
   )
   return { account, sync, restored, online, warnings }
 }
+test('轮询同版本时恢复联网，版本变化时读档，账号变化时退出', async (t) => {
+  const { sync, account, restored, online, warnings } = connect()
+  const { username, state } = account
+  const summary = { username, version: state.version }
+  const newer = { ...account, state: { ...state, version: state.version + 1 } }
+  const replies = [summary, newer, { ...summary, username: '另一位' }]
+  const urls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    urls.push(url)
+    return response(replies.shift())
+  })
+  sync.start()
+  t.after(() => sync.stop())
+  sync.offline()
+  await sync.poll()
+  assert.deepEqual(online, [false, true])
+  assert.deepEqual(restored, [])
+  await sync.poll()
+  assert.deepEqual(restored, [newer])
+  await sync.poll()
+  assert.deepEqual(warnings, ['账号已更换，请重新登录'])
+  assert.deepEqual(urls, Array(3).fill('/api/state?version=' + state.version))
+})
+
 test('断线时未送达，确认版本相同后只重试同一条指令', async (t) => {
   const { sync, account, restored, online } = connect()
   const submissions: Command[] = []

@@ -8,7 +8,11 @@ export class ResponseError extends Error {
     super(message)
   }
 }
-export async function request(path: string, data?: unknown, timeout = 8500): Promise<ApiResponse> {
+export async function request<T = ApiResponse>(
+  path: string,
+  data?: unknown,
+  timeout = path === 'login' || path === 'register' ? 15000 : 8500
+): Promise<T> {
   const controller = new AbortController()
   const id = setTimeout(() => controller.abort(), timeout)
   try {
@@ -35,7 +39,7 @@ const wait = (n: number) => new Promise<void>((resolve) => setTimeout(resolve, n
 export class Sync {
   private active = false
   private checking = false
-  private timer = 0
+  private timer?: ReturnType<typeof setInterval>
   private lifetime = 0
   disconnected = false
   get busy() {
@@ -49,13 +53,15 @@ export class Sync {
   ) {}
   start() {
     this.stop()
-    this.timer = window.setInterval(() => void this.poll(), 3500)
+    this.timer = setInterval(() => {
+      if (!document.hidden) void this.poll()
+    }, 3500)
   }
   stop() {
     this.lifetime++
     this.lost(false)
     clearInterval(this.timer)
-    this.timer = 0
+    this.timer = undefined
   }
   offline() {
     if (this.timer || this.active) this.lost(true)
@@ -71,13 +77,17 @@ export class Sync {
     this.checking = true
     const generation = this.lifetime
     try {
-      const latest = await request('state', undefined, 4000)
+      const latest = await request<ApiResponse | { username: string; version: number }>(
+        'state?version=' + previous.state.version,
+        undefined,
+        4000
+      )
       if (this.active || generation !== this.lifetime || previous !== this.current()) return
       if (latest.username !== previous.username) {
         this.expired('账号已更换，请重新登录')
         return
       }
-      if (latest.state.version !== previous.state.version) this.restore(latest)
+      if ('state' in latest && latest.state.version !== previous.state.version) this.restore(latest)
       this.lost(false)
     } catch (e) {
       if (this.active || generation !== this.lifetime || previous !== this.current()) return
