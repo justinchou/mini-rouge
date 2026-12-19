@@ -1,0 +1,116 @@
+name: mini-rouge-prod
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: 5m
+      max-file: "3"
+
+services:
+  web:
+    image: ${WEB_IMAGE:-${COMPOSE_PROJECT_NAME}-web:latest}
+    pull_policy: never
+    <<: *service
+    build:
+      context: .
+      target: web
+    ports:
+      - "${HTTPS_BIND:-443}:443"
+    volumes:
+      - type: bind
+        source: ${TLS_DIR:?Set TLS_DIR to the origin certificate directory}
+        target: /etc/nginx/tls
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 48m
+    memswap_limit: 48m
+    healthcheck:
+      test: ["CMD", "wget", "--no-check-certificate", "-qO", "/dev/null", "https://127.0.0.1/"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+
+  api:
+    image: ${API_IMAGE:-${COMPOSE_PROJECT_NAME}-api:latest}
+    pull_policy: never
+    <<: *service
+    build:
+      context: .
+      target: api
+    environment:
+      TZ: Asia/Shanghai
+      NODE_ENV: production
+      TRUST_PROXY: "1"
+      UV_THREADPOOL_SIZE: "2"
+      NODE_OPTIONS: --max-old-space-size=96
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: ${PROD_DB_NAME:-mini_rouge}
+      DB_USER: mini_rouge_app
+      DB_PASSWORD: ${PROD_DB_PASSWORD:?Set PROD_DB_PASSWORD}
+    networks: [default, database]
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 256m
+    memswap_limit: 256m
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3190/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+
+  db:
+    <<: *service
+    image: ${MYSQL_IMAGE:-mysql:8.0}
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_DATABASE: ${PROD_DB_NAME:-mini_rouge}
+      MYSQL_USER: mini_rouge_app
+      MYSQL_PASSWORD: ${PROD_DB_PASSWORD:?Set PROD_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${PROD_DB_ROOT_PASSWORD:?Set PROD_DB_ROOT_PASSWORD}
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_INITDB_SKIP_TZINFO: "1"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+      - --default-time-zone=+08:00
+      - --performance-schema=OFF
+      - --mysqlx=OFF
+      - --max-connections=20
+      - --table-open-cache=256
+      - --innodb-buffer-pool-size=96M
+      - --innodb-log-buffer-size=8M
+      - --temptable-max-ram=16M
+      - --binlog-expire-logs-seconds=259200
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks: [database]
+    mem_limit: 448m
+    memswap_limit: 448m
+    stop_grace_period: 60s
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=tcp -h127.0.0.1 -u"$$MYSQL_USER" "$$MYSQL_DATABASE" -e 'SELECT 1'
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 180s
+
+networks:
+  default:
+    # 保留 Cloudflare 回源连接的原始 IPv6 地址。
+    enable_ipv6: true
+  database:
+    internal: true
+
+volumes:
+  mysql_data:
