@@ -66,6 +66,7 @@ if [[ ${1:-} != --retry-origin ]]; then
     tar -xzf release.tar.gz -C "$tmp" --no-same-owner
     docker load -i "$tmp/images.tar"
     docker image inspect mini-rouge-prod-web:latest mini-rouge-prod-api:latest mini-rouge-prod-db:latest >/dev/null
+    rm -f .version .update-pending
     install -m 600 "$tmp/compose.prod.yaml" compose.prod.yaml
     install -Dm 700 "$tmp/deploy/backup.sh" deploy/backup.sh
     for ext in service timer; do
@@ -75,6 +76,17 @@ if [[ ${1:-} != --retry-origin ]]; then
     systemctl daemon-reload
     printf '%s\n' "$sha" > .installed
   fi
+
+  # 更新器与初始化脚本由同一管理员在创建实例时提供。发布身份无权修改这些文件。
+  metadata attributes/mr-update-script > "$tmp/update.sh"
+  bash -n "$tmp/update.sh"
+  install -m 700 "$tmp/update.sh" deploy/update.sh
+  for ext in service timer; do
+    metadata "attributes/mr-update-$ext" > "$tmp/update.$ext"
+    install -m 644 "$tmp/update.$ext" "/etc/systemd/system/mini-rouge-update.$ext"
+  done
+  systemctl daemon-reload
+  bash deploy/update.sh --recover
 
   if [[ ! -e .env.prod ]]; then
     {
@@ -125,7 +137,7 @@ fi
 docker compose --env-file .env.prod -f compose.prod.yaml up -d --no-build --pull never --wait --wait-timeout 300
 curl -q6fsS --noproxy '*' --max-time 10 --retry 2 --resolve "$domain:443:[::1]" \
   --cacert tls/origin-ca.pem "https://$domain/api/health" -o /dev/null
-systemctl enable --now mini-rouge-backup.timer
+systemctl enable --now mini-rouge-backup.timer mini-rouge-update.timer
 if systemctl is-active --quiet mini-rouge-origin.timer; then
   systemctl stop mini-rouge-origin.timer
 fi

@@ -1,0 +1,13 @@
+[Unit]
+Description=Update Mini Rouge web and API from private Cloud Storage
+Wants=network-online.target
+After=network-online.target docker.service google-startup-scripts.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/mini-rouge
+ExecStart=/bin/bash deploy/update.sh
+PrivateTmp=true
+TimeoutStartSec=30min
+TimeoutStopSec=5min

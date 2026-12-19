@@ -33,7 +33,7 @@ services:
         cd "$$scratch"
         cp /work/compose.prod.yaml .
         mkdir deploy
-        cp /work/deploy/backup.* /work/deploy/cloud-shell.sh /work/deploy/gce-startup.sh deploy/
+        cp /work/deploy/backup.* /work/deploy/cloud-shell.sh /work/deploy/gce-startup.sh /work/deploy/update.* /work/deploy/github-releases.sh deploy/
         tar -czf mini-rouge.tar.gz compose.prod.yaml deploy/backup.sh deploy/backup.service deploy/backup.timer images.tar
-        tar -cf /out/mini-rouge-gce.tar deploy/cloud-shell.sh deploy/gce-startup.sh mini-rouge.tar.gz
+        tar -cf /out/mini-rouge-gce.tar deploy/cloud-shell.sh deploy/gce-startup.sh deploy/update.sh deploy/update.service deploy/update.timer deploy/github-releases.sh mini-rouge.tar.gz
         sha256sum "$$scratch/mini-rouge.tar.gz" /out/mini-rouge-gce.tar

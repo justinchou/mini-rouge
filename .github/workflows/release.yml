@@ -1,0 +1,117 @@
+name: 发布游戏版本
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+env:
+  VERSION: ${{ github.event.release.tag_name }}
+
+jobs:
+  build:
+    if: github.repository == 'justinchou/mini-rouge' && !github.event.release.prerelease && !github.event.release.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: 核对正式版本号
+        run: |
+          number='(0|[1-9][0-9]*)'
+          [[ $GITHUB_REF == "refs/tags/$VERSION" && $VERSION =~ ^v$number[.]$number[.]$number$ ]] ||
+            { echo '正式版本号须使用 vMAJOR.MINOR.PATCH 格式。' >&2; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: 构建两个应用镜像，在独立 MySQL 上验证
+        shell: bash
+        env:
+          COMPOSE_PROJECT_NAME: mr-ci
+          API_IMAGE: mini-rouge-prod-api:latest
+          TLS_DIR: ${{ runner.temp }}
+          PROD_DB_NAME: mini_rouge_test_ci
+        run: |
+          set -euo pipefail
+          PROD_DB_PASSWORD=$(openssl rand -hex 24)
+          PROD_DB_ROOT_PASSWORD=$(openssl rand -hex 24)
+          export PROD_DB_PASSWORD PROD_DB_ROOT_PASSWORD
+          docker compose -f compose.prod.yaml -f compose.release.yaml build web api
+
+          # CI 额外挂载测试与美术资源，MySQL 使用独立的临时卷。
+          export COMPOSE_FILE=compose.prod.yaml
+          trap 'docker compose logs --tail 30 api; docker compose down --volumes' EXIT
+          docker compose -f compose.prod.yaml -f - up -d --no-build --wait --wait-timeout 240 db api <<'CI'
+          services:
+            api:
+              mem_limit: 2g
+              memswap_limit: 2g
+              environment:
+                NODE_OPTIONS: --max-old-space-size=1024
+              volumes:
+                - ./src:/app/src:ro
+                - ./public:/app/public:ro
+                - ./tests:/app/tests:ro
+                - ./tsconfig.json:/app/tsconfig.json:ro
+                - ./vite.config.ts:/app/vite.config.ts:ro
+          CI
+          docker compose exec -T api npm run check
+          docker compose exec -T api npm test
+      - name: 封装 linux/amd64 镜像
+        working-directory: ${{ runner.temp }}
+        run: |
+          docker image save --platform linux/amd64 -o images.tar mini-rouge-prod-web:latest mini-rouge-prod-api:latest
+          tar -czf "$VERSION.tar.gz" images.tar
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/${{ env.VERSION }}.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          digest-mismatch: error
+      - name: 计算发布包摘要
+        shell: bash
+        run: |
+          [[ -s "$VERSION.tar.gz" ]]
+          sha256sum "$VERSION.tar.gz" | cut -d' ' -f1 > "$VERSION.sha256"
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: projects/1038963728938/locations/global/workloadIdentityPools/mini-rouge-releases/providers/github
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: 仅创建新对象，最后写入校验文件
+        shell: bash
+        env:
+          BUCKET: project-67ea5cc7-cc93-4472-9b4-mini-rouge
+          TOKEN: ${{ steps.auth.outputs.auth_token }}
+        run: |
+          set -euo pipefail
+          [[ $BUCKET =~ ^[a-z0-9][a-z0-9._-]+[a-z0-9]$ && -n $TOKEN ]]
+          # JSON API 的 ifGenerationMatch=0 等价于 --if-generation-match=0，发布者无需读取或列举对象。
+          for file in "$VERSION.tar.gz" "$VERSION.sha256"; do
+            status=$(printf 'Authorization: Bearer %s\n' "$TOKEN" |
+              curl -qfsS --max-time 180 -H @- -H 'Content-Type: application/octet-stream' \
+                -X POST -T "$file" -o /dev/null -w '%{http_code}' \
+                "https://storage.googleapis.com/upload/storage/v1/b/$BUCKET/o?uploadType=media&name=versions%2F$file&ifGenerationMatch=0")
+            [[ $status == 200 ]] || exit 1
+            echo "gs://$BUCKET/versions/$file"
+          done

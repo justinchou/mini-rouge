@@ -49,6 +49,7 @@ if [[ $mode == status || $mode == cert ]]; then
   project_gcloud compute instances get-serial-port-output "$vm" --zone="$zone" --port=1 --start=0 |
     tr -d '\r' | awk -v csr="$tmp/request" '
       /^MINI_ROUGE_(READY|STARTUP_FAILED|CERT_REJECTED)$/ {print}
+      /^MINI_ROUGE_(UPDATED|ROLLED_BACK) v[0-9]+[.][0-9]+[.][0-9]+$/ {print}
       /^-----BEGIN CERTIFICATE REQUEST-----$/ {buf=$0 ORS; next}
       buf && /^[a-zA-Z0-9+\/=]+$/ {buf=buf $0 ORS}
       buf && /^-----END CERTIFICATE REQUEST-----$/ {print buf $0 > csr; close(csr); buf=""}'
@@ -82,6 +83,10 @@ require_standard_ipv6() {
 }
 require_standard_ipv6 networks subnets
 require_standard_ipv6 instances
+for key in disableAllIpv6 disableVpcExternalIpv6; do
+  policy=$(gcloud resource-manager org-policies describe "compute.$key" --project="$project" --effective --format=json)
+  jq -e '.booleanPolicy.enforced != true' <<< "$policy" >/dev/null || die "当前项目禁止 IPv6 子网，检查 compute.$key。"
+done
 require_unused_name() {
   local field=$1 name=$2 found
   shift 2
@@ -122,6 +127,6 @@ project_gcloud beta compute instances create "$vm" --zone="$zone" --machine-type
   --subnet="$subnet" --stack-type=IPV4_IPV6 --no-address --ipv6-network-tier=STANDARD \
   --tags="$tag" --labels=app=mini-rouge --service-account="$email" --scopes=storage-rw \
   --metadata="mr-bucket=$bucket,mr-sha256=$sha,block-project-ssh-keys=TRUE" \
-  --metadata-from-file=startup-script=deploy/gce-startup.sh
+  --metadata-from-file=startup-script=deploy/gce-startup.sh,mr-update-script=deploy/update.sh,mr-update-service=deploy/update.service,mr-update-timer=deploy/update.timer
 check_vm
 echo "等实例启动后执行 bash deploy/cloud-shell.sh status $project 查看公开 CSR 和部署状态。"
