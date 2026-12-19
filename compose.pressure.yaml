@@ -1,0 +1,29 @@
+# 让默认项目名、网络和数据库卷与生产环境隔离。
+name: mini-rouge-pressure
+
+# 被测服务合计 0.25 vCPU，各服务不能借用彼此的空闲配额。
+services:
+  web:
+    cpus: 0.03
+  api:
+    cpus: 0.15
+  db:
+    cpus: 0.07
+
+  pressure:
+    profiles: [test]
+    image: node:22-alpine
+    working_dir: /app
+    command: npm run test:pressure
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      NODE_EXTRA_CA_CERTS: /app/fullchain.pem
+      BASE_URL: https://web/
+      PLAYERS: ${PLAYERS:-6}
+      DURATION_SECONDS: ${DURATION_SECONDS:-60}
+    volumes:
+      - ./package.json:/app/package.json:ro
+      - ./tests/pressure.mjs:/app/tests/pressure.mjs:ro
+      - ${TLS_DIR:?Set TLS_DIR}/fullchain.pem:/app/fullchain.pem:ro

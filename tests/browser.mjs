@@ -20,6 +20,10 @@ if (process.argv[2] === '--cleanup') {
   process.exit(0)
 }
 
+const baseURL = new URL(process.env.QA_BASE_URL || 'http://web:5190/')
+assert.ok(['http://web:5190/', 'https://web/'].includes(baseURL.href), '仅支持本机 Compose 测试环境')
+const certSPKI = process.env.QA_CERT_SPKI
+if (certSPKI) assert.match(certSPKI, /^[a-zA-Z0-9+/]{43}=$/)
 const mobile = process.env.QA_MOBILE === '1'
 let touch = mobile
 const profile = mobile ? 'mobile' : 'pc'
@@ -40,6 +44,7 @@ const startBrowser = () =>
       '--no-sandbox',
       '--disable-background-networking',
       '--disable-extensions',
+      ...(certSPKI ? ['--ignore-certificate-errors-spki-list=' + certSPKI] : []),
       ...(lite
         ? [
             '--no-zygote',
@@ -127,9 +132,9 @@ async function open(register) {
     log('浏览器异常', err.message)
   })
   page.on('response', (r) => {
-    if (r.status() >= 400 && !r.url().endsWith('/api/state')) log('请求异常', r.status(), r.url())
+    if (r.status() >= 400 && new URL(r.url()).pathname !== '/api/state') log('请求异常', r.status(), r.url())
   })
-  await page.goto('http://web:5190/', { waitUntil: 'domcontentloaded' })
+  await page.goto(baseURL.href, { waitUntil: 'domcontentloaded' })
   await control('start').waitFor()
   if (register) await photo('title')
   await click(register ? 'start' : 'login')
