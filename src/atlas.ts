@@ -1,5 +1,7 @@
 import { MAPS, POINTS, objective, visible, type GameState, type Pos } from '../shared/game'
 import { actionIcon, icon, windowBox } from './ui'
+import { ROOM_NAMES } from '../shared/rooms'
+import { pointName } from '../shared/roles'
 
 // 路线图与游戏坐标同向。几处挨得近的地标略错开，以便小屏点按。
 const offsets: Record<string, [number, number]> = {
@@ -11,9 +13,11 @@ const offsets: Record<string, [number, number]> = {
   stump: [-0.55, 1.02],
   toMill: [0.7, 0],
   toChurch: [-0.7, 0],
-  gate: [0, 1.3],
+  gate: [0, 0.52],
   forestExit: [0, -0.9],
-  baker: [0.82, 1.4],
+  chimeDoor: [-0.5, -1.11],
+  bakerDoor: [0.92, 1.73],
+  elderDoor: [1.05, -0.32],
   well: [-0.9, -0.4],
   wheel: [-1.1, -1.9],
   mage: [1.2, 0.7],
@@ -25,21 +29,23 @@ const offsets: Record<string, [number, number]> = {
   fChest: [-0.35, -1.6]
 }
 const roads = {
-  village: 'M301 340 Q315 239 284 191 T310 16 M38 244 Q149 148 294 178 T560 217 M289 182 Q421 206 370 286',
+  village:
+    'M301 315 Q315 239 284 191 T310 16 M130 200 Q149 148 294 178 T490 217 M289 182 Q421 206 370 250 M145 312 Q309 270 448 312 M131 134 L301 175 L455 124',
   forest:
     'M300 346 Q280 269 204 217 L296 193 V115 Q298 64 300 16 M80 74 Q158 68 300 115 Q445 62 520 74 M294 219 Q459 193 483 246 Q432 331 300 324',
-  mill: 'M300 348 Q279 207 200 213 Q158 164 205 117 T408 108 M156 271 Q308 299 414 220 L471 263',
+  mill: 'M300 348 Q279 207 200 213 Q158 164 205 142 T408 138 M156 271 Q308 299 414 220 L471 263 M282 191 V61 M191 54 H411',
   tower: 'M302 347 Q359 248 301 181 T304 53 M99 213 Q292 159 502 136',
   church: 'M300 338 L301 74 M301 140 H134 V272 M301 183 H479 V232'
 }
-function drawing(map: GameState['map']) {
+function drawing(map: GameState['map'], room?: string) {
+  if (room)
+    return `<svg aria-hidden="true" class="atlas-art" viewBox="0 0 600 360" preserveAspectRatio="none">
+    <g stroke="#c29d66" fill="#654437" stroke-width="4"><path d="M259 337H36V23H564V337H341"/>
+    <path d="M77 296H523V64H77Z" fill="#6c5047" stroke-width="1.5"/><circle cx="300" cy="181" r="77" fill="#755749"/>
+    <path d="M300 119L361 181L300 243L239 181Z" fill="none"/></g></svg>`
   const indoors = map === 'church' || map === 'tower'
   const water =
-    map === 'forest'
-      ? 'M-5 152 Q160 117 295 155 T615 158'
-      : map === 'mill'
-        ? 'M-5 95 C250 36 300 144 605 73'
-        : ''
+    map === 'forest' ? 'M-5 152 Q160 117 295 155 T615 158' : map === 'mill' ? 'M-5 103 Q262 92 605 105' : ''
   const grove = [
     [13, 50],
     [108, 301],
@@ -77,15 +83,23 @@ export function atlas(s: GameState, landmarks: (Pos & { id: string })[], pos: Po
   const points = landmarks.filter(
     (p) => visible(s, p.id) && !(POINTS[p.id].kind === 'chest' && !s.flags[p.id])
   )
-  const coord = (x: number, z: number) =>
-    `left:${50 + x * 3.6}%;top:${50 + z * (s.map === 'forest' ? 2.72 : 3.52)}%`
+  const coord = (x: number, z: number) => {
+    if (s.room) return `left:${50 + x * 9}%;top:${50 + z * 10}%`
+    const top =
+      s.map === 'mill'
+        ? 55 + z * 3.21
+        : s.map === 'village'
+          ? 43 + z * 3.12
+          : 50 + z * (s.map === 'forest' ? 2.72 : 3.52)
+    return `left:${50 + x * 3.6}%;top:${top}%`
+  }
   const pins = points.map((p) => {
     const [dx, dz] = offsets[p.id] || [0, 0]
-    return `<button style="${coord(p.x + dx, p.z + dz)}" class="pin ${q.ids.includes(p.id) ? 'goldpin' : ''}" data-do="poi:${p.id}">${icon(actionIcon(p.id), 14)} ${POINTS[p.id].name}</button>`
+    return `<button style="${coord(p.x + dx, p.z + dz)}" class="pin ${q.ids.includes(p.id) ? 'goldpin' : ''}" data-do="poi:${p.id}">${icon(actionIcon(p.id), 14)} ${pointName(s, p.id)}</button>`
   })
-  const plain = `<div class="atlas-map">${drawing(s.map)}<div class="rose">N<br>↑</div>${pins.join('')}<div class="player-dot" style="${coord(pos.x, pos.z)}"></div></div>`
+  const plain = `<div class="atlas-map">${drawing(s.map, s.room)}<div class="rose">N<br>↑</div>${pins.join('')}<div class="player-dot" style="${coord(pos.x, pos.z)}"></div></div>`
   return windowBox(
-    MAPS[s.map] + ' · 区域地图',
+    (s.room ? ROOM_NAMES[s.room] : MAPS[s.map]) + ' · 区域地图',
     'map',
     plain + '<p class="atlas-key">◆ 所在位置　·　点选地标前往</p>',
     'wide atlas'

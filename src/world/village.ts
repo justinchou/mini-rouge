@@ -323,7 +323,8 @@ export function towerSpire(g: Garden, x: number, y: number, z: number, s: number
 
 export function village(g: Garden) {
   ground(g, [
-    path(2, [0, 13], [0, 2], [1, -4], [0, -7], [0, -20]),
+    path(2, [0, 14], [0, 2], [1, -4], [0, -7], [0, -20]),
+    path(1.36, [-7, 13.54], [-4, 13], [0, 12.41], [4, 13], [7.1, 13.54]),
     path(1.56, [-10, 4], [-5, 1], [1, 1], [8, -2]),
     path(1.32, [-9, -7], [-5, -4], [2, -4], [9, 5])
   ])
@@ -332,8 +333,8 @@ export function village(g: Garden) {
     [7.6, -8.2, -0.13, 1.04, 1],
     [-11.7, 0.43, 1, 0.9, 1],
     [11.84, 2.5, -1.12, 0.92, 0],
-    [8.8, 17, -2.75, 0.96, 2],
-    [-8.67, 17, 2.69, 0.94, 0]
+    [10.74, 13.92, -1.69, 0.96, 2],
+    [-10.74, 13.92, 1.69, 0.94, 0]
   ]) {
     cottage(g, x, z, a, s, c, z === -8)
     g.block(x, z, 3.43 * s, 3.1 * s)
@@ -341,7 +342,13 @@ export function village(g: Garden) {
   gate(g, 0, -9.31)
   fence(g, -10, -10, -2.04, -10, 6)
   fence(g, 2.04, -10, 10, -10, 6)
-  fence(g, -2.5, 9.8, 3, 9.8, 4)
+  for (const d of [-1, 1]) {
+    fence(g, d * 2.27, 9.8, d * 6.04, 9.8, 4)
+    lamp(g, d * 2.28, 9.8, 2.28, -d)
+    lamp(g, d * 6.56, 11.5, 2.45, -d)
+    fence(g, d * 0.04, 16.42, d * 7.89, 16.42, 8)
+    for (let i = 0; i < 7; i++) patch(g, d * (i + 0.55), 15.84, 0.42)
+  }
   well(g, 5.94, 0.24)
   lamp(g, 2.84, 5.69, 2.46, -1, true)
   lamp(g, -3.71, -4.62)
@@ -369,7 +376,7 @@ export function village(g: Garden) {
       [0, a, 0]
     )
   }
-  rim(g, 13, 13)
+  rim(g, 15, 17, 2)
 }
 
 export function title(g: Garden) {

@@ -96,19 +96,27 @@ export function mill(g: Garden) {
   ground(
     g,
     [
-      path(1.53, [0, 14], [1, 5], [-1, 1], [-3, -4]),
+      path(1.53, [0, 14], [1, 5], [-1, 1], [-0.84, -5.8]),
       path(1.48, [-9, 3], [0, 1], [6, -3]),
       path(1.16, [-8, 8], [2, 7], [8, 5])
     ],
     'grass',
     [-21, 22, -5.8, 21]
   )
-  ground(g, [], 'dusk', [-21, 22, -22, -10.6])
+  ground(
+    g,
+    [path(1.05, [-5.08, -12.7], [-0.84, -11.96], [5.5, -12.71]), path(0.9, [-0.84, -12], [-0.84, -10.62])],
+    'dusk',
+    [-21, 22, -22, -10.6]
+  )
   river(g, 0, -8.2, 42, 4.94)
-  cottage(g, -4.87, -12.92, 0.12, 1.32, 0)
-  cottage(g, 6.07, -13.26, -0.25, 0.99, 2)
+  cottage(g, -5.47, -16.85, 0.12, 1.14, 0)
+  cottage(g, 6.07, -16.55, -0.17, 1.02, 2)
+  lamp(g, -2.87, -13.32, 2.36, 1)
+  lamp(g, 3.4, -13.31, 2.36, -1)
   for (let i = 0; i < 49; i++) {
     const x = -16 + i * 0.666
+    if (Math.abs(x + 0.84) < 1.54) continue
     const crack = Math.abs(x - 5) > 1.58 && Math.abs(x + 4) > 2.32
     if (crack) {
       boulder(g, x, -5.98 + g.rand() * 0.18, 0.46 + g.rand() * 0.47, -0.28)
@@ -123,10 +131,10 @@ export function mill(g: Garden) {
     gate.position.y = s === 'done' ? 0.79 : 0
   }
   for (const d of [-1, 1]) {
-    g.land.box(0xab774a, [-0.84 + d * 0.789, -0.09, -8.25], [0.146, 0.27, 5.62])
-    fence(g, -0.84 + d * 0.766, -5.75, -0.84 + d * 0.766, -10.72, 4)
+    g.land.box(0xab774a, [-0.84 + d * 1.15, -0.09, -8.25], [0.146, 0.27, 5.62])
+    fence(g, -0.84 + d * 1.15, -5.75, -0.84 + d * 1.15, -10.72, 4)
   }
-  for (let i = 0; i < 15; i++) g.land.box(0xa87442, [-0.84, 0.01, -5.83 - i * 0.35], [1.75, 0.18, 0.341])
+  for (let i = 0; i < 16; i++) g.land.box(0xa87442, [-0.84, -0.078, -5.55 - i * 0.35], [2.42, 0.18, 0.341])
   lamp(g, -3.28, -4.84, 2.63, 1)
   lamp(g, 4.63, 4.7, 2.53, -1)
   lamp(g, -6.62, 6.84)
@@ -170,6 +178,11 @@ export function mill(g: Garden) {
     g.land.bar(0xb48746, [x, 0, z], [x + 0.12, h, z], 0.022)
     g.land.bud(0xffbf52, [x + 0.123, h, z], [0.09, 0.22, 0.087], [0, 0, -0.29])
   }
-  rim(g, 14, 14)
-  return (x: number, z: number) => Math.abs(x) < 10.64 && z > -5.45 && z < 11.93 && g.free(x, z)
+  rim(g, 14, 18, -2)
+  return (x: number, z: number) => {
+    if (!g.free(x, z)) return false
+    if (z > -5.45) return Math.abs(x) < 10.64 && z < 11.93
+    if (z > -11.09) return Math.abs(x + 0.84) < 0.79
+    return Math.abs(x) < 8 && z > -13.19
+  }
 }

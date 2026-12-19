@@ -1,5 +1,7 @@
 import * as T from 'three'
-import type { MapId, Pos } from '../../shared/game'
+import type { GameState, MapId, Pos } from '../../shared/game'
+import type { RoomId } from '../../shared/rooms'
+import { interior } from './interior'
 import { Garden, type Coord, type State } from './land'
 import { sky } from './sky'
 import { title, village } from './village'
@@ -19,15 +21,28 @@ export type World = {
   update(dt: number, elapsed: number): void
   dispose(): void
   setPointState(id: string, state: State): void
+  syncRoom?(s: GameState): void
 }
+
+// 门牌、站位和离开房间时的落脚点共用同一组坐标。
+const villageDoors: Record<string, Coord> = {
+  shopDoor: [-7.87, -3.32],
+  elderDoor: [7.04, -4.45],
+  chimeDoor: [-8.2, 2.28],
+  bakerDoor: [8.13, 4.13],
+  postDoor: [-6.82, 13.53],
+  innDoor: [6.82, 13.53]
+}
+const millDoors: Record<string, Coord> = { machineDoor: [-4.94, -12.55], grainDoor: [5.42, -12.63] }
+const doorEntries = (doors: Record<string, Coord>): Record<string, Pos> =>
+  Object.fromEntries(Object.entries(doors).map(([id, [x, z]]) => [id, { x, z }]))
 
 const locations: Record<MapId, Record<string, Coord>> = {
   village: {
+    ...villageDoors,
     elder: [-1.35, 0.18],
-    shop: [-7.31, -2.19],
     well: [5.94, 0.24],
     lamp: [2.84, 5.69],
-    baker: [8.19, 3.55],
     vChest: [-7.19, 7],
     gate: [-0.97, -6.82],
     forestExit: [0, -10.6]
@@ -47,6 +62,7 @@ const locations: Record<MapId, Record<string, Coord>> = {
     stump: [5.33, 10.75]
   },
   mill: {
+    ...millDoors,
     millBack: [0, 10.7],
     mage: [-2.58, -2.88],
     sluice: [5.09, -5.78],
@@ -79,35 +95,45 @@ const locations: Record<MapId, Record<string, Coord>> = {
   }
 }
 const entrances: Record<MapId, Record<string, Pos>> = {
-  village: { forestExit: { x: 0.24, z: -8.09 } },
+  village: { forestExit: { x: 0.24, z: -8.09 }, ...doorEntries(villageDoors) },
   forest: {
     toVillage: { x: 0, z: 12.01 },
     toMill: { x: -7.84, z: -9.15 },
     toChurch: { x: 7.91, z: -9 },
     toTower: { x: 0, z: -12.1 }
   },
-  mill: { millBack: { x: 0, z: 8.09 } },
+  mill: { millBack: { x: 0, z: 8.09 }, ...doorEntries(millDoors) },
   church: { churchBack: { x: 0, z: 7.99 } },
   tower: { towerBack: { x: 0, z: 8.46 } }
 }
 
-export function createWorld(map: MapId, mode: 'explore' | 'battle' | 'title' | 'ending'): World {
+export function createWorld(
+  map: MapId,
+  mode: 'explore' | 'battle' | 'title' | 'ending',
+  room?: RoomId
+): World {
   const g = new Garden()
   const menu = mode === 'title' || mode === 'ending'
-  g.ticks.push(sky(g.scene, mode === 'ending', menu))
-  const entries = entrances[map]
-  const spawn: Pos = menu
-    ? { x: 1.79, z: 0.72 }
-    : map === 'village'
-      ? { x: 0, z: 4.74 }
-      : Object.values(entries)[0]
-  const arrivals: Partial<Record<MapId, Pos>> =
-    map === 'forest'
+  const inside = room && mode === 'explore' ? interior(g, room) : undefined
+  if (!inside) g.ticks.push(sky(g.scene, mode === 'ending', menu))
+  const entries = inside ? {} : entrances[map]
+  const spawn: Pos = inside
+    ? inside.spawn
+    : menu
+      ? { x: 1.79, z: 0.72 }
+      : map === 'village'
+        ? { x: 0, z: 4.74 }
+        : Object.values(entries)[0]
+  const arrivals: Partial<Record<MapId, Pos>> = inside
+    ? {}
+    : map === 'forest'
       ? { village: entries.toVillage, mill: entries.toMill, church: entries.toChurch, tower: entries.toTower }
       : { forest: Object.values(entries)[0] }
-  let canWalk = (x: number, z: number) => Math.abs(x) <= 10.8 && z >= -11.1 && z <= 9.08 && g.free(x, z)
-  const points = Object.entries(locations[map]).map(([id, [x, z]]) => ({ id, x, z }))
-  if (menu) title(g)
+  let canWalk = (x: number, z: number) =>
+    Math.abs(x) <= (z > 9.08 ? 7.26 : 10.8) && z >= -11.1 && z <= 15.67 && g.free(x, z)
+  const points = inside ? inside.points : Object.entries(locations[map]).map(([id, [x, z]]) => ({ id, x, z }))
+  if (inside) canWalk = inside.canWalk
+  else if (menu) title(g)
   else if (mode === 'battle') arena(g, map)
   else if (map === 'village') village(g)
   else canWalk = { forest, mill, church, tower }[map](g)
@@ -119,6 +145,7 @@ export function createWorld(map: MapId, mode: 'explore' | 'battle' | 'title' | '
     entries,
     arrivals,
     canWalk,
+    syncRoom: inside?.sync,
     titleCamera: { position: new T.Vector3(0, 3.02, 8.45), target: new T.Vector3(0.14, 2.26, -5), fov: 39 },
     update(dt, t) {
       for (const tick of g.ticks) tick(t)
