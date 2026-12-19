@@ -80,7 +80,7 @@ export function consume(s: GameState, id: string) {
 export function wear(s: GameState, id: string, role?: Role) {
   const item = ITEMS[id]
   check(item && (item.slot === 'armor' || item.slot === 'weapon'), '无法装备该物品')
-  const p = s.party.find((a) => a.id === (role ?? item.role ?? 'hero'))
+  const p = s.party.find((a) => a.id === (role ?? item.role ?? s.party[0].id))
   check(p && (!item.role || item.role === p.id), '这件装备不适合当前角色')
   const old = p[item.slot]
   check(old !== id, '已装备相同物品')
@@ -92,7 +92,7 @@ export function wear(s: GameState, id: string, role?: Role) {
 }
 
 export function drink(s: GameState, id: string, role?: Role) {
-  const p = s.party.find((a) => a.id === (role ?? 'hero'))
+  const p = s.party.find((a) => a.id === (role ?? s.party[0].id))
   check(p && ITEMS[id]?.slot === 'potion', '无效的道具或角色')
   const stat = id === 'herb' ? 'hp' : 'mp'
   const limit = stat === 'hp' ? p.maxHp : p.maxMp

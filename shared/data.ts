@@ -1,4 +1,6 @@
 import type { GameState, Item, Landmark, MapId, Monster, Role, Skill } from './game'
+import { pointName, recruit, roleName } from './roles'
+import { ROOM_POINTS, roomVisible, roomObjective, mailQuest } from './rooms'
 
 export const POINTS: Record<string, Landmark> = {}
 function area(map: MapId, points: Record<string, [string, Landmark['kind'], Monster?]>) {
@@ -31,7 +33,7 @@ area('forest', {
 })
 area('mill', {
   millBack: ['回迷雾森林', 'exit'],
-  mage: ['莉娅', 'npc'],
+  mage: ['水轮旁的旅人', 'npc'],
   sluice: ['水闸', 'puzzle'],
   wheel: ['水轮', 'puzzle'],
   armor: ['铜甲兽', 'enemy', 'armor'],
@@ -42,7 +44,7 @@ area('mill', {
 })
 area('church', {
   churchBack: ['回迷雾森林', 'exit'],
-  healer: ['米娅', 'npc'],
+  healer: ['教堂的守夜人', 'npc'],
   organ: ['管风琴', 'puzzle'],
   hymn: ['旧曲谱', 'object'],
   guard: ['铜像守卫', 'enemy', 'guard'],
@@ -60,16 +62,19 @@ area('tower', {
   echo: ['回音石', 'puzzle'],
   sentinel: ['铜卫长', 'enemy', 'sentinel']
 })
+Object.assign(POINTS, ROOM_POINTS)
 
 export function visible(s: GameState, id: string): boolean {
   const p = POINTS[id]
   if (!p || p.map !== s.map) return false
+  if (!roomVisible(s, id)) return false
   if (p.kind === 'enemy') return !s.flags[id]
   if (['net', 'mage', 'healer', 'mushroom', 'flour'].includes(id)) return !s.flags[id]
   return true
 }
 
 export function objective(s: GameState): { text: string; ids: string[] } {
+  if (s.room) return roomObjective(s)
   const f = s.flags
   const target = (text: string, ...ids: string[]) => ({ text, ids })
   if (s.completed) return target('晨钟已响 · 第一章完')
@@ -81,29 +86,38 @@ export function objective(s: GameState): { text: string; ids: string[] } {
       return target('从村口前往迷雾森林', 'forestExit')
     case 'forest':
       if (!f.net) return target('循着呼救声，找到猎网', 'net')
-      if (!f.tracks) return target('和诺尔查看泥地上的爪印', 'tracks')
+      if (!f.tracks) return target('和' + roleName(s, recruit(s, 'net')) + '查看泥地上的爪印', 'tracks')
       if (!f.wolf && !f.boar) return target('从夜行狼口中取回红布', 'wolf')
       if (!f.boar) return target('赶走守着吊桥的铁鬃野猪', 'boar')
-      if (!f.bridge) return target('请诺尔放下吊桥', 'bridge')
-      if (!f.mage && !f.healer) return target('先去磨坊或教堂，寻找钟声的线索', 'toMill', 'toChurch')
-      if (!f.mage) return target('到磨坊去寻找魔法师', 'toMill')
-      if (!f.healer) return target('到教堂去寻找牧师', 'toChurch')
+      if (!f.bridge)
+        return target(
+          s.party[0].id === 'ranger' ? '射穿绳环，放下吊桥' : '请' + roleName(s, 'ranger') + '放下吊桥',
+          'bridge'
+        )
+      if (!f.mage && !f.healer && (f.churchVisited || f.metHealer))
+        return target('回到教堂继续调查歌声', 'toChurch')
+      if (!f.mage) return target('到磨坊去寻找' + pointName(s, 'mage'), 'toMill')
+      if (!f.healer) return target('到教堂去寻找' + pointName(s, 'healer'), 'toChurch')
       return target('四人集结，前往遗忘钟楼', 'toTower')
     case 'mill':
-      if (!f.metMage) return target('和水轮旁的莉娅交谈', 'mage')
+      if (!f.metMage) return target('和水轮旁的' + pointName(s, 'mage') + '交谈', 'mage')
       if (!f.rat && !f.sluice) return target('向面粉鼠讨回开闸的铁柄', 'rat')
       if (!f.sluice) return target('调节水闸，让水轮慢下来', 'sluice')
-      if (!f.wheel) return target('转动水轮，取出卡住的法杖', 'wheel')
+      if (!f.wheel)
+        return target(s.party[0].id === 'mage' ? '转动水轮，平息雷晶' : '转动水轮，取出卡住的法杖', 'wheel')
       if (!f.armor) return target('制服铜甲兽', 'armor')
-      if (!f.mage) return target('把法杖交还莉娅', 'mage')
+      if (!f.mage) {
+        const name = pointName(s, 'mage')
+        return target(s.party[0].id === 'mage' ? '去帮' + name + '收起盾牌' : '把法杖交还' + name, 'mage')
+      }
       return target('回到森林岔路', 'millBack')
     case 'church':
-      if (!f.metHealer) return target('找到米娅，调查歌声', 'healer')
+      if (!f.metHealer) return target('找到' + pointName(s, 'healer') + '，调查歌声', 'healer')
       if (!f.ghost && !f.hymn) return target('从幽灯手里取回乐谱', 'ghost')
       if (!f.hymn) return target('查看教堂里的旧曲谱', 'hymn')
       if (!f.organ) return target('修好风箱，奏响摇篮曲', 'organ')
       if (!f.guard) return target('安抚惊醒的铜像守卫', 'guard')
-      if (!f.healer) return target('和米娅一起读完曲谱', 'healer')
+      if (!f.healer) return target('和' + pointName(s, 'healer') + '一起读完曲谱', 'healer')
       return target('回到森林岔路', 'churchBack')
     case 'tower':
       if (!f.watcher) return target('唤醒守护钟楼的钟灵', 'watcher')
@@ -119,9 +133,18 @@ export function quests(s: GameState) {
   const f = s.flags
   return [
     { name: '失踪的晨钟', text: objective(s).text, done: s.completed },
-    { name: '小小的脚印', text: '迷雾森林 · 帮诺尔放下吊桥', done: !!f.bridge },
-    { name: '两声呼唤', text: '废弃磨坊 · 找回法杖，邀请莉娅同行', done: !!f.mage },
-    { name: '远山的回答', text: '古老教堂 · 修好管风琴，邀请米娅同行', done: !!f.healer },
+    {
+      name: '小小的脚印',
+      text: '迷雾森林 · 和' + roleName(s, recruit(s, 'net')) + '放下吊桥',
+      done: !!f.bridge
+    },
+    { name: '两声呼唤', text: '废弃磨坊 · 修好水轮，邀请' + pointName(s, 'mage') + '同行', done: !!f.mage },
+    {
+      name: '远山的回答',
+      text: '古老教堂 · 修好管风琴，邀请' + pointName(s, 'healer') + '同行',
+      done: !!f.healer
+    },
+    mailQuest(s),
     {
       name: '黑夜里的面包',
       text: f.flour ? '带月麦回村，交给面包师' : '在磨坊里寻找面包师需要的月麦',
@@ -153,13 +176,13 @@ function item(
 }
 item('herb', '回春草', 'potion', 38, 5, '恢复 38 点生命，可唤醒倒下的队友')
 item('tea', '星露茶', 'potion', 12, 8, '恢复 12 点魔力')
-item('sword', '晨星剑', 'weapon', 6, 25, '勇者 · 攻击 +6', 'hero')
+item('sword', '晨星剑', 'weapon', 6, 25, '剑盾战士 · 攻击 +6', 'hero')
 item('bow', '白桦弓', 'weapon', 6, 25, '游侠 · 攻击 +6', 'ranger')
 item('staff', '流光杖', 'weapon', 6, 25, '魔法师 · 攻击 +6', 'mage')
 item('wand', '百合权杖', 'weapon', 6, 25, '牧师 · 攻击 +6', 'healer')
 item('cape', '夜行斗篷', 'armor', 4, 20, '任意队员 · 防御 +4')
 item('mail', '钟匠锁甲', 'armor', 7, 0, '任意队员 · 防御 +7')
-item('blade', '日轮剑', 'weapon', 10, 0, '勇者 · 攻击 +10', 'hero')
+item('blade', '日轮剑', 'weapon', 10, 0, '剑盾战士 · 攻击 +10', 'hero')
 
 item('flour', '月麦粉', 'quest', 0, 0, '交给晨曦村的面包师')
 item('mushroom', '萤蘑', 'quest', 0, 0, '给村里的提灯带来一点微光')

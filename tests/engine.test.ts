@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { advance, initialState } from '../server/engine'
-import { skillsFor, objective, type GameState, type Move } from '../shared/game'
+import { advance, initialState, initialAccount } from '../server/engine'
+import { skillsFor, objective, quests, ROLES, type GameState, type Move, type Role } from '../shared/game'
 import { begin } from '../server/battle'
 import { join } from '../server/party'
 
@@ -21,6 +21,11 @@ function interact(s: GameState, id: string) {
   while (s.panel) {
     assert.ok(limit-- > 0, 'dialog loop ' + id)
     const p = s.panel
+    if (s.flags.named) {
+      const replaced = ROLES[s.party[0].id].name
+      assert.ok(!JSON.stringify([p, quests(s)]).includes(replaced), '旧称呼残留 ' + id + ' ' + p.text)
+      if (p.point === 'training') assert.equal(p.speaker, s.party.at(-1)?.name)
+    }
     if (p.kind === 'puzzle') advance(s, { type: 'choose', id: String(answers[p.point][i++]) })
     else advance(s, p.choices.length ? { type: 'choose', id: p.choices[0].id } : { type: 'next' })
   }
@@ -95,6 +100,12 @@ function fight(s: GameState, basic = false) {
     if (!basic)
       for (const m of moves) {
         const options = skillsFor(s, m.actor)
+        const injured = s.party.find((a) => a.hp <= a.maxHp / 3)
+        if (injured && options.some((a) => a.id === 'prayer' && !a.disabled)) {
+          m.skill = 'prayer'
+          m.target = injured.id
+          continue
+        }
         const skill = options.find(
           (a) => ['slash', 'arrow', 'glow', 'lightning', 'shoot', 'spark'].includes(a.id) && !a.disabled
         )
@@ -145,12 +156,15 @@ test('宝箱、购物、换装和使用道具有库存约束', () => {
   interact(s, 'vChest')
   interact(s, 'vChest')
   assert.equal(s.items.tea, 3)
+  assert.throws(() => advance(s, { type: 'interact', id: 'shop' }))
+  interact(s, 'shopDoor')
   advance(s, { type: 'interact', id: 'shop' })
   assert.throws(() => advance(s, { type: 'buy', id: 'mail' }))
   assert.throws(() => advance(s, { type: 'buy', id: 'sword' }))
   advance(s, { type: 'buy', id: 'herb' })
   assert.equal(s.gold, 13)
   advance(s, { type: 'close' })
+  interact(s, 'shopExit')
   s.items.blade = 1
   s.items.sword = 1
   advance(s, { type: 'equip', id: 'sword' })
@@ -192,10 +206,19 @@ test('错误答案可重试，机关中途关闭不会清除已完成步骤', ()
   assert.equal(s.items.herb, 1)
 })
 
-for (const first of ['mill', 'church'])
+const lineups: Record<Role, Role[]> = {
+  hero: ['hero', 'ranger', 'mage', 'healer'],
+  ranger: ['ranger', 'hero', 'mage', 'healer'],
+  mage: ['mage', 'ranger', 'hero', 'healer'],
+  healer: ['healer', 'ranger', 'mage', 'hero']
+}
+for (const start of ['hero', 'ranger', 'mage', 'healer', 'legacy'] as const)
   for (const extra of [false, true]) {
-    test('完整通关 ' + first + ' 优先，' + (extra ? '额外探索' : '主线最低资源'), () => {
-      let s = initialState()
+    test('完整通关 ' + start + ' 开局，' + (extra ? '额外探索' : '主线最低资源'), () => {
+      const legacy = start === 'legacy'
+      const expected = legacy ? ['hero', 'ranger', 'healer', 'mage'] : lineups[start]
+      let s = legacy ? initialState() : initialAccount()
+      if (!legacy) advance(s, { type: 'create', role: start, name: '小满' })
       let rounds = 0
       function play(...ids: string[]) {
         for (const id of ids) {
@@ -205,6 +228,10 @@ for (const first of ['mill', 'church'])
               id + ' 当前指引 ' + objective(s).text
             )
           interact(s, id)
+          assert.deepEqual(
+            s.party.map((a) => a.id),
+            expected.slice(0, s.party.length)
+          )
           if (s.battle) rounds += fight(s)
           s = JSON.parse(JSON.stringify(s))
         }
@@ -213,7 +240,7 @@ for (const first of ['mill', 'church'])
       if (extra) {
         play('stump', 'mushroom', 'fChest', 'toVillage', 'lamp', 'vChest', 'well', 'forestExit')
         advance(s, { type: 'equip', id: 'bow' })
-        advance(s, { type: 'equip', id: 'mail', target: 'hero' })
+        advance(s, { type: 'equip', id: 'mail', target: s.party[0].id })
       }
       play('boar', 'bridge')
       const mill = () => {
@@ -232,14 +259,23 @@ for (const first of ['mill', 'church'])
         if (extra) play('cChest', 'bell', 'candle')
         play('guard', 'healer', 'churchBack')
       }
-      if (first === 'mill') mill()
-      else church()
-      assert.equal(s.party[2].id, first === 'mill' ? 'mage' : 'healer')
+      if (legacy) {
+        // 模拟升级前已经走到教堂门内的存档，原路回望森林后可继续。
+        s.map = 'church'
+        s.entry = 'churchBack'
+        interact(s, 'churchBack')
+        church()
+      } else {
+        interact(s, 'toChurch')
+        assert.equal(s.map, 'forest')
+        mill()
+      }
+      assert.equal(s.party[2].id, expected[2])
       interact(s, 'toTower')
       assert.equal(s.map, 'forest')
-      if (first === 'mill') church()
-      else mill()
-      if (extra) play('toVillage', 'baker', 'forestExit')
+      if (legacy) mill()
+      else church()
+      if (extra) play('toVillage', 'bakerDoor', 'baker', 'bakerExit', 'forestExit')
       assert.equal(s.party.length, 4)
       assert.equal(s.party[3].level, s.party[0].level)
       play('toTower', 'watcher', 'altar', 'echo')
@@ -267,10 +303,12 @@ for (const first of ['mill', 'church'])
         advance(s, s.panel.choices.length ? { type: 'choose', id: 'ring' } : { type: 'next' })
       }
       assert.ok(s.completed)
-      advance(s, { type: 'restart' })
+      advance(s, { type: 'restart', role: 'healer', name: '春晓' })
       assert.equal(s.plays, 2)
       assert.equal(s.completed, false)
       assert.equal(s.party.length, 1)
+      assert.equal(s.party[0].name, '春晓')
+      assert.equal(s.lastFormation, undefined)
     })
   }
 function restOfBattle(s: GameState) {

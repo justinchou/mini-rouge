@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { createPool, type RowDataPacket, type ResultSetHeader, type PoolConnection } from 'mysql2/promise'
 import type { GameState, Command, ApiResponse } from '../shared/game'
 import { check, ApiError } from './errors'
-import { initialState, advance } from './engine'
+import { initialAccount, advance } from './engine'
 
 const env = process.env
 export const db = createPool({
@@ -81,7 +81,7 @@ export async function authenticate(username: unknown, password: unknown, registe
       try {
         const [r] = await c.execute<ResultSetHeader>(
           'INSERT INTO adventure_players(username,password_hash,state) VALUES(?,?,?)',
-          [username, salt + ':' + key.toString('hex'), JSON.stringify(initialState())]
+          [username, salt + ':' + key.toString('hex'), JSON.stringify(initialAccount())]
         )
         id = r.insertId
       } catch (err) {

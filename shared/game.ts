@@ -1,3 +1,5 @@
+import type { RoomId } from './rooms'
+
 // 游戏存档、前后端交互协议与展示数据。坐标限定于当前地图的 XZ 平面。
 export type MapId = 'village' | 'forest' | 'mill' | 'church' | 'tower'
 export type Role = 'hero' | 'ranger' | 'mage' | 'healer'
@@ -32,6 +34,8 @@ export type Enemy = {
   armor: number
 }
 export type Battle = {
+  // 老存档中正在进行的战斗保留原有顺序和目标。
+  formation?: Role[]
   id: string
   name: string
   round: number
@@ -58,6 +62,8 @@ export type Panel = {
   title: string
   text: string
   speaker?: string
+  cue?: 'call' | 'answer'
+  preview?: string
   choices: Choice[]
   // 无选项时点“下一步”，有选项时提交对应 id；仅 canClose 时可关闭
   canClose: boolean
@@ -65,8 +71,10 @@ export type Panel = {
   step: number
 }
 export type GameState = {
+  lastFormation?: Role[]
   version: number
   map: MapId
+  room?: RoomId
   position: Pos | null
   entry: string
   party: Actor[]
@@ -80,12 +88,25 @@ export type GameState = {
   plays: number
 }
 export type Action = (
+  | { type: 'create' | 'restart'; role: Role; name: string }
+  | { type: 'rename'; name: string }
+  | { type: 'formation'; order: Role[] }
   | { type: 'interact' | 'choose' | 'buy'; id: string }
   | { type: 'equip' | 'use'; id: string; target?: Role }
   | { type: 'turn'; moves: Move[] }
-  | { type: 'close' | 'next' | 'restart' | 'retry' | 'retreat' | 'save' }
+  | { type: 'close' | 'next' | 'renameLater' | 'retry' | 'retreat' | 'save' }
 ) & { position?: Pos }
 export type BattleEvent = {
+  aim?: string
+  group?: string
+  guarded?: boolean
+  covered?: boolean
+  armorBefore?: number
+  armorAfter?: number
+  revived?: boolean
+  remaining?: number
+  targetMp?: number
+  fell?: boolean
   actor: string
   target: string
   skill: string
@@ -121,7 +142,7 @@ export const MAPS: Record<MapId, string> = {
   tower: '遗忘钟楼'
 }
 export const ROLES = {
-  hero: { name: '雷恩', job: '勇者' },
+  hero: { name: '雷恩', job: '剑盾战士' },
   ranger: { name: '诺尔', job: '游侠' },
   mage: { name: '莉娅', job: '魔法师' },
   healer: { name: '米娅', job: '牧师' }

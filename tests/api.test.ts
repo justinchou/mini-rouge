@@ -49,30 +49,44 @@ test('真实 MySQL 多端存档、去重与账号隔离', { skip: !local }, asyn
   await call('register', account, '', 409)
   const c = await call('register', other)
   created.push(other.username)
-  const initial = a.state
-  assert.equal(initial.map, 'village')
+  assert.ok(a.state.flags.creating)
+  assert.deepEqual(a.state, b.state)
   const cmd = (action: Action, version: number): Command => ({
     action,
     requestId: randomUUID(),
     version,
     username: account.username
   })
+  await call('action', cmd({ type: 'interact', id: 'vChest' }, a.state.version), a.cookie, 422)
+  await call('action', cmd({ type: 'create', role: 'hero', name: ' ' }, a.state.version), a.cookie, 422)
+  const create = cmd({ type: 'create', role: 'hero', name: '朝霞' }, a.state.version)
+  const initial = (await call('action', create, a.cookie)).state
+  assert.equal(initial.map, 'village')
+  assert.equal(initial.party[0].name, '朝霞')
+  assert.deepEqual((await call('action', create, b.cookie)).state, initial)
   const open = cmd({ type: 'interact', id: 'vChest' }, initial.version)
   const [r1, r2] = await Promise.all([call('action', open, a.cookie), call('action', open, a.cookie)])
   assert.deepEqual(r1.state, r2.state)
   assert.equal(r1.state.gold, initial.gold + 8)
   assert.equal(r1.state.version, initial.version + 1)
   await call('action', open, c.cookie, 401)
-  const restart = cmd({ type: 'restart' }, initial.version)
+  const restart = cmd({ type: 'restart', role: 'mage', name: '小满' }, initial.version)
   await call('action', { ...restart, username: undefined }, c.cookie, 401)
   await call('action', restart, c.cookie, 401)
-  assert.deepEqual((await call('state', undefined, c.cookie)).state, initial)
+  assert.deepEqual((await call('state', undefined, c.cookie)).state, c.state)
   const close = cmd({ type: 'next' }, r1.state.version)
   const closed = await call('action', close, b.cookie)
   await call('action', { ...close, requestId: randomUUID() }, a.cookie, 409)
   await call('action', { ...open, action: { type: 'restart' } }, b.cookie, 409)
   assert.deepEqual((await call('action', open, a.cookie)).state, closed.state)
-  let state = closed.state
+  const rename = cmd({ type: 'rename', name: '小满' }, closed.state.version)
+  const renamed = (await call('action', rename, a.cookie)).state
+  assert.equal(renamed.party[0].name, '小满')
+  assert.equal(renamed.version, closed.state.version + 1)
+  assert.deepEqual((await call('action', rename, b.cookie)).state, renamed)
+  await call('action', cmd({ type: 'rename', name: '春风' }, closed.state.version), b.cookie, 409)
+  assert.deepEqual((await call('state', undefined, b.cookie)).state, renamed)
+  let state = renamed
   async function act(action: Action) {
     state = (await call('action', cmd(action, state.version), a.cookie)).state
   }
@@ -86,6 +100,8 @@ test('真实 MySQL 多端存档、去重与账号隔离', { skip: !local }, asyn
     }
   }
   assert.equal(state.battle?.round, 1)
+  assert.equal(state.battle?.before.party[0].name, '小满')
+  await call('action', cmd({ type: 'rename', name: '不应生效' }, state.version), a.cookie, 422)
   const turn: Action = { type: 'turn', moves: [{ actor: 'hero', target: 'gate0', skill: 'slash' }] }
   await act(turn)
   assert.equal(state.battle?.round, 2)
@@ -96,7 +112,7 @@ test('真实 MySQL 多端存档、去重与账号隔离', { skip: !local }, asyn
   assert.equal(done.state.panel?.kind, 'victory')
   assert.ok(done.events.length > 0)
   assert.equal(done.state.party[0].level, 2)
-  const old = cmd({ type: 'restart' }, state.version)
+  const old = cmd({ type: 'restart', role: 'mage', name: '新主角' }, state.version)
   await call('action', old, a.cookie, 409)
   const duplicate = await call('action', finish, a.cookie)
   assert.equal(duplicate.events.length, 0)
@@ -105,7 +121,7 @@ test('真实 MySQL 多端存档、去重与账号隔离', { skip: !local }, asyn
   const logout = { username: account.username }
   const stale = await call('logout', logout, c.cookie, 401)
   assert.equal(stale.cookie, '')
-  assert.deepEqual((await call('state', undefined, c.cookie)).state, initial)
+  assert.deepEqual((await call('state', undefined, c.cookie)).state, c.state)
   const closedSession = await call('logout', logout, a.cookie)
   assert.equal(closedSession.cookie, '')
   await call('state', undefined, a.cookie, 401)

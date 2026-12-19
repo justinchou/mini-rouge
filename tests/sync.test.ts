@@ -28,12 +28,28 @@ test('断线时未送达，确认版本相同后只重试同一条指令', async
     if (submissions.length === 1) throw new Error('断线')
     return response(next)
   })
-  assert.deepEqual(await sync.act(account.state, { type: 'save' }), next)
+  assert.deepEqual(await sync.act(account.state, { type: 'rename', name: '小满' }), next)
   assert.equal(submissions.length, 2)
   assert.equal(submissions[0].username, account.username)
   assert.deepEqual(submissions[0], submissions[1])
   assert.deepEqual(online, [false, true])
   assert.deepEqual(restored, [])
+})
+test('改名已经保存但响应丢失时读取新存档，不重复提交', async (t) => {
+  const { sync, account, restored } = connect()
+  const saved = structuredClone(account)
+  saved.state.party[0].name = '小满'
+  saved.state.flags.named = true
+  saved.state.version++
+  let writes = 0
+  t.mock.method(globalThis, 'fetch', async (path: string) => {
+    if (path === '/api/state') return response(saved)
+    writes++
+    throw new Error('响应丢失')
+  })
+  assert.equal(await sync.act(account.state, { type: 'rename', name: '小满' }), null)
+  assert.equal(writes, 1)
+  assert.deepEqual(restored, [saved])
 })
 test('别处有更新时放弃旧指令，载入最新进度', async (t) => {
   const { sync, account, restored, online } = connect()
@@ -44,7 +60,7 @@ test('别处有更新时放弃旧指令，载入最新进度', async (t) => {
     writes++
     return response({ error: '版本过旧' }, 409)
   })
-  assert.equal(await sync.act(account.state, { type: 'restart' }), null)
+  assert.equal(await sync.act(account.state, { type: 'restart', role: 'mage', name: '小满' }), null)
   assert.equal(writes, 1)
   assert.deepEqual(online, [false, true])
   assert.deepEqual(restored, [next])
@@ -67,7 +83,7 @@ test('即使从标题页重开，也必须携带玩家身份', async (t) => {
     cmds.push(JSON.parse(req.body as string))
     return response({ error: '当前账号已切换' }, 401)
   })
-  assert.equal(await sync.act(account.state, { type: 'restart' }), null)
+  assert.equal(await sync.act(account.state, { type: 'restart', role: 'mage', name: '小满' }), null)
   assert.equal(cmds[0].username, account.username)
   assert.deepEqual(warnings, ['当前账号已切换'])
 })

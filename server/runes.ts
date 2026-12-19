@@ -1,34 +1,28 @@
 import type { GameState, Role } from '../shared/game'
 
 // 每名新伙伴只能在入队时选择一项训练，作为反复试玩时的成长分支。
-const training: Record<string, [Role, string, string, string]> = {
-  seal: ['hero', '雷恩', '晨钟碎片', '剑刃上的光与护盾上的光，哪一种让你想起太阳？'],
-  net: ['ranger', '诺尔', '弓匠的赠礼', '师父只给了我一段银丝。你说缠在弓弦上好，还是织进肩甲里好？'],
-  mage: [
-    'mage',
-    '莉娅',
-    '最后一颗雷晶',
-    '剩下这颗雷晶可以嵌进杖尖，也可以别在斗篷上。先说好，碰杖尖还是会竖头发。'
-  ],
+const training: Record<Role, [string, string]> = {
+  hero: ['晨光的倒影', '剑刃上的光与护盾上的光，哪一种让你想起太阳？'],
+  ranger: ['弓匠的赠礼', '师父只给了我一段银丝。你说缠在弓弦上好，还是织进肩甲里好？'],
+  mage: ['最后一颗雷晶', '剩下这颗雷晶可以嵌进杖尖，也可以别在斗篷上。先说好，碰杖尖还是会竖头发。'],
   healer: [
-    'healer',
-    '米娅',
     '祝福的颜色',
     '朝霞织成的祷带只够打一个结。系在杖上，我就能呼唤更强的光，系在袖口，我可以站得更稳。'
   ]
 }
 
 export function train(s: GameState, id: string) {
-  const t = training[id]
-  if (!t) return
-  const [, speaker, title, text] = t
+  if (!['seal', 'net', 'mage', 'healer'].includes(id)) return
+  const step = id === 'seal' ? 0 : s.party.length - 1
+  const trainee = s.party[step]
+  const [title, text] = training[trainee.id]
   s.panel = {
     point: 'training',
     kind: 'dialog',
     title,
     text,
-    speaker,
-    step: s.party.length - 1,
+    speaker: trainee.name,
+    step,
     canClose: false,
     choices: [
       { id: 'power', label: '强化武器 · 攻击 +3' },

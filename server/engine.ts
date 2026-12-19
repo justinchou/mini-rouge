@@ -1,16 +1,27 @@
-import { ITEMS, SHOP, POINTS, visible, type GameState, type Action, type BattleEvent } from '../shared/game'
+import {
+  ITEMS,
+  SHOP,
+  POINTS,
+  ROLES,
+  visible,
+  type GameState,
+  type Action,
+  type BattleEvent,
+  type Role
+} from '../shared/game'
+import { nameError } from '../shared/roles'
 import { add, wear, drink, actor } from './party'
-import { recover, turn } from './battle'
+import { recover, turn, setFormation } from './battle'
 import { check, ApiError } from './errors'
 import { enter, advancePanel } from './story'
 
-export function initialState(): GameState {
+export function initialState(role: Role = 'hero'): GameState {
   return {
     version: 0,
     map: 'village',
     entry: '',
     position: null,
-    party: [actor('hero')],
+    party: [actor(role)],
     items: { herb: 3, tea: 1 },
     gold: 10,
     flags: {},
@@ -22,13 +33,47 @@ export function initialState(): GameState {
   }
 }
 
+// 仅新注册账号等待创建角色。旧档即便尚未迈出第一步也保留原队伍。
+export function initialAccount(): GameState {
+  const s = initialState()
+  s.flags.creating = true
+  return s
+}
+
+function playerName(name: string, role: Role) {
+  check(typeof name === 'string', '请输入主角名字')
+  const error = nameError(name, role)
+  check(!error, error)
+  return name.trim()
+}
+
 export function advance(s: GameState, a: Action): BattleEvent[] {
-  if (a.type === 'restart') {
-    const { plays, version } = s
-    Object.assign(s, initialState(), { plays: plays + 1, version })
+  if (a.type === 'create' || a.type === 'restart') {
+    check((a.type === 'create') === !!s.flags.creating, '请确认当前冒险进度')
+    check(typeof a.role === 'string' && Object.hasOwn(ROLES, a.role), '请选择可用的职业')
+    const next = initialState(a.role)
+    next.party[0].name = playerName(a.name, a.role)
+    next.flags.named = true
+    next.version = s.version
+    next.plays = a.type === 'restart' ? s.plays + 1 : s.plays
+    delete s.room
+    delete s.lastFormation
+    Object.assign(s, next)
+    return []
+  }
+  check(!s.flags.creating, '请先创建主角')
+  if (a.type === 'rename' || a.type === 'renameLater') {
+    check(!s.battle && (!s.panel || (s.completed && s.panel.kind === 'ending')), '请在自由探索时修改主角名字')
+    const lead = s.party[0]
+    if (a.type === 'rename') lead.name = playerName(a.name, lead.id)
+    s.flags.named = true
     return []
   }
   if (s.battle) {
+    if (a.type === 'formation') {
+      setFormation(s, a.order)
+      return []
+    }
     if (a.type === 'turn') return turn(s, a.moves)
     check(a.type === 'retry' || a.type === 'retreat', '请先完成当前战斗')
     recover(s, a.type === 'retry')
