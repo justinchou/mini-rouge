@@ -1568,3 +1568,183 @@ kbd {
     left: 7vw;
   }
 }
+
+/* 主角与队形 */
+.creating {
+  justify-content: start;
+  padding-left: 6vw;
+  background: linear-gradient(90deg, #06152cac, transparent 66%);
+}
+.creating .window {
+  width: min(46vw, 510px);
+}
+.creating form {
+  gap: 1em;
+}
+.jobs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.45em;
+}
+.jobs button {
+  display: grid;
+  justify-items: center;
+  border: 1px solid #baa06566;
+  padding: 0.9em 0;
+  border-radius: 7px;
+  color: #d9dedb;
+  font: 600 0.94rem var(--serif);
+  background: #132238;
+}
+.jobs button[aria-pressed='true'],
+.rank button[aria-pressed='true'] {
+  color: var(--gold);
+  border-color: var(--gold);
+  background: linear-gradient(165deg, #665542aa, #203140);
+  box-shadow: inset 0 0 0 2px #dab77547;
+}
+.specialty p,
+.ranks p {
+  font-size: 0.93rem;
+  margin: 4px 0 0;
+}
+#nameError {
+  color: #ffbb93;
+  font-size: 0.9em;
+}
+#nameError:empty {
+  display: none;
+}
+.stats b,
+.orders header b,
+.tabs button span,
+.goal span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.stats b {
+  max-width: 9em;
+}
+.orders header b {
+  max-width: 60%;
+}
+.arrange {
+  position: absolute;
+  left: var(--edge);
+  top: calc(var(--upper) + 3.4rem);
+  color: var(--gold);
+  font-size: 0.9rem;
+}
+.ranks {
+  display: grid;
+  gap: 0.74rem;
+}
+.rank {
+  display: grid;
+  grid-template-columns: 3em repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 0.7rem;
+}
+.rank .friend {
+  min-width: 0;
+}
+.rank b {
+  color: var(--gold);
+}
+.threats {
+  display: flex;
+  justify-content: space-evenly;
+  gap: 0.5em;
+  color: #ffcc99;
+  flex-wrap: wrap;
+}
+.sequence {
+  font-size: 0.9em;
+  color: var(--jade);
+  overflow-wrap: anywhere;
+}
+.ranks p {
+  margin: 0;
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .creating {
+    padding-left: 4vw;
+  }
+  .creating .window {
+    width: min(52vw, 460px);
+    max-height: 96dvh;
+  }
+  .creating form,
+  .arrangement .body {
+    padding: 0.6em 1.2em 0.9em;
+    gap: 0.5em;
+  }
+  .jobs button {
+    font-size: 0.88rem;
+    padding: 0.5em 0;
+    gap: 0.3em;
+  }
+  .jobs .badge {
+    width: 2.2em;
+    height: 2.2em;
+  }
+  .creating input {
+    margin-top: 3px;
+    padding: 0.45em 0.7em;
+  }
+  .creating .specialty p,
+  .ranks p {
+    font-size: 12px;
+  }
+  .ranks {
+    gap: 0.42rem;
+  }
+  .rank .friend {
+    padding: 0.25em 0.55em;
+  }
+  .arrange {
+    font-size: 12px;
+    top: calc(var(--upper) + 3rem);
+    min-height: 34px;
+    padding: 0.34em 0.6em;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  .creating {
+    place-items: end center;
+    padding: 0 0 2.6vh;
+    background: linear-gradient(transparent 30%, #06152caa);
+  }
+  .creating .window {
+    width: 94vw;
+    max-height: 63dvh;
+  }
+  .creating form {
+    gap: 0.66em;
+    padding: 0.8em 1.05em;
+  }
+  .jobs button {
+    font-size: 12px;
+    padding: 0.55em 0;
+  }
+  .rank .badge {
+    display: none;
+  }
+  .rank .friend {
+    padding: 0.45em;
+  }
+  .arrange {
+    top: var(--upper);
+    left: calc(var(--edge) + 7.6em);
+    padding: 0.3em 0.55em;
+    min-height: 34px;
+  }
+  .lineup .friend {
+    min-width: 0;
+  }
+  .lineup .stats span {
+    display: none;
+  }
+}

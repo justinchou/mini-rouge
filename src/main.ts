@@ -6,7 +6,10 @@ import './style.css'
 import { Stage } from './stage'
 import { Sync, request, ResponseError } from './client'
 import * as ui from './ui'
-import { resume, sound, toggleAudio } from './music'
+import { resume, sound, toggleAudio, toggleMix, clearBattleSounds, signalEnemies } from './music'
+import { battleOrder, canArrange } from '../shared/formation'
+import { nameError } from '../shared/roles'
+import { ROOM_NAMES } from '../shared/rooms'
 import {
   MAPS,
   objective,
@@ -31,6 +34,9 @@ let file: ApiResponse | undefined,
   fast = localStorage.getItem('fast') === '1'
 let moves: Move[] = [],
   targetSkill: Skill | undefined
+let chosen: Role = 'hero'
+let draft = ''
+let swap: Role | undefined
 let timer = 0
 const keys = new Set<string>()
 function notify(message: string, ms = 2400) {
@@ -58,7 +64,7 @@ const stage = initialize()
 stage.error = notify
 stage.onNear = (id) => {
   const near = el('near')
-  if (near) near.innerHTML = ui.nearby(id)
+  if (near) near.innerHTML = ui.nearby(id, file?.state)
 }
 stage.onArrival = (id) => {
   void send({ type: 'interact', id })
@@ -75,7 +81,10 @@ const sync = new Sync(
     targetSkill = undefined
     file = data
     popup = ''
-    if (playing) stage.show(data.state, true)
+    if (playing) {
+      stage.show(data.state, true)
+      resumeProfile(data.state)
+    }
     render()
     notify('已接续最新存档')
   },
@@ -84,6 +93,7 @@ const sync = new Sync(
       ? `<div class="offline">${ui.icon('retry')}<strong>连接中断 · 冒险暂停</strong><p>正在重新连接游戏服务…</p></div>`
       : ''
     stage.paused = offline
+    if (offline) clearBattleSounds()
     control()
   },
   (message) => {
@@ -100,6 +110,7 @@ function control() {
     !sync.disconnected &&
     !popup &&
     file &&
+    !file.state.flags.creating &&
     !file.state.panel &&
     !file.state.battle &&
     !file.state.completed
@@ -135,19 +146,22 @@ function renderLayer() {
       case 'atlas':
         layer.innerHTML = atlas(s, stage.points, stage.position)
         break
+      case 'create':
       case 'restart':
+        layer.innerHTML = ui.creation(chosen, draft, popup === 'restart')
+        break
+      case 'rename':
+      case 'legacy':
+        layer.innerHTML = ui.rename(s, popup === 'legacy')
+        break
+      case 'arrange':
+        layer.innerHTML = ui.arrange(s, swap)
+        break
+      case 'overwrite':
         layer.innerHTML = ui.windowBox(
           '重新启程',
           'reset',
-          `<p>重新开始会覆盖当前账号的冒险进度。确定要回到第一天吗？</p><div class="menu">${ui.button('back', '保留进度', 'back', 'gold')}${ui.button('confirmRestart', '确认重新开始', 'reset')}</div>`,
-          'compact'
-        )
-        break
-      case 'fork':
-        layer.innerHTML = ui.windowBox(
-          '森林岔路',
-          'turn',
-          `<p>先去哪里寻找晨钟的线索？</p><div class="menu">${ui.button('poi:toMill', '废弃磨坊 · 莉娅', 'bolt', 'gold')}${ui.button('poi:toChurch', '古老教堂 · 米娅', 'sun')}</div>`,
+          `<p>以「${ui.esc(draft)}」的名字踏上新旅程？确认后将覆盖本账号当前的冒险进度。</p><div class="menu">${ui.button('back', '返回修改', 'back', 'gold')}${ui.button('confirmRestart', '确认覆盖并启程', 'reset')}</div>`,
           'compact'
         )
         break
@@ -156,7 +170,8 @@ function renderLayer() {
   base.inert = !!popup
 }
 function open(id = '') {
-  layerPrevious = id === 'help' || id === 'restart' ? popup : ''
+  layerPrevious = id === 'help' || id === 'rename' ? popup : ''
+  if (id === 'arrange') swap = undefined
   popup = id
   renderLayer()
   base.inert = !!popup
@@ -165,9 +180,10 @@ function open(id = '') {
 function render() {
   const s = file?.state
   base.inert = !!popup
-  if (!playing || !s) base.innerHTML = ui.title(file)
+  if (['create', 'restart', 'overwrite'].includes(popup)) base.innerHTML = ''
+  else if (!playing || !s) base.innerHTML = ui.title(file)
   else if (s.battle) {
-    stage.select(s.party.filter((p) => p.hp > 0)[moves.length]?.id || '')
+    stage.select(battleOrder(s).filter((p) => p.hp > 0)[moves.length]?.id || '')
     base.innerHTML = ui.combat(s, moves, targetSkill, fast)
   } else if (s.panel) base.innerHTML = ui.dialogue(s)
   else if (s.completed) base.innerHTML = ui.finish(s)
@@ -185,23 +201,40 @@ function goHome() {
   targetSkill = undefined
   render()
 }
+function resumeProfile(s: GameState) {
+  if (s.flags.creating) {
+    chosen = 'hero'
+    draft = ''
+    popup = 'create'
+    stage.preview(chosen)
+  } else if (!s.flags.named && !s.panel && !s.battle && !s.completed) popup = 'legacy'
+}
 function enter(data: ApiResponse) {
   file = data
   playing = true
   popup = ''
   moves = []
   targetSkill = undefined
-  stage.show(data.state, true)
+  if (!data.state.flags.creating) stage.show(data.state, true)
+  resumeProfile(data.state)
   sync.start()
   render()
   sound('open')
-  if (!data.state.completed && !data.state.panel && !data.state.battle)
+  if (!popup && !data.state.completed && !data.state.panel && !data.state.battle)
     notify(MAPS[data.state.map] + ' · ' + (data.state.version ? '欢迎回来' : '第一章　消失的晨钟'))
 }
 async function send(action: Action) {
   if (busy || !file || sync.busy) return
   const before = file.state
-  if (!before.battle && !before.panel && !before.completed) action.position = stage.position
+  if (
+    playing &&
+    !before.flags.creating &&
+    action.type !== 'restart' &&
+    !before.battle &&
+    !before.panel &&
+    !before.completed
+  )
+    action.position = stage.position
   busy = true
   control()
   const scroll = layer.querySelector('.items')?.scrollTop ?? base.querySelector('.body')?.scrollTop
@@ -210,6 +243,16 @@ async function send(action: Action) {
     if (!reply) return
     const s = reply.state
     file = reply
+    const profile = ['create', 'restart', 'rename', 'renameLater'].includes(action.type)
+    if (profile) {
+      popup = ''
+      draft = ''
+    }
+    if (!playing && action.type === 'rename') {
+      render()
+      notify('主角名字已保存')
+      return
+    }
     if (!playing) {
       enter(reply)
       return
@@ -221,13 +264,16 @@ async function send(action: Action) {
       await stage.perform(reply.events, fast ? 2.3 : 1)
       if (file !== reply) return
     }
-    stage.show(s, action.type === 'restart')
-    if (s.panel?.kind === 'victory') sound('win')
-    if (s.panel?.kind === 'ending') {
-      if (s.panel.speaker === '晨钟') sound('bell')
-      else if (s.panel.speaker === '远山') sound('reply')
+    stage.show(s, action.type === 'restart' || action.type === 'create')
+    if (!popup && !s.flags.named) resumeProfile(s)
+    if (s.battle && !s.battle.defeated && action.type !== 'formation')
+      signalEnemies(s, !before.battle || action.type === 'retry')
+    if (action.type === 'rename') notify('主角名字已保存')
+    if (s.panel?.kind === 'victory' && s.panel.point !== 'dragon') sound('win')
+    if (s.panel?.cue) {
+      sound(s.panel.cue === 'call' ? 'bell' : 'reply', s.panel.point === 'sampleBell')
     }
-    if (s.map !== before.map) notify(MAPS[s.map])
+    if (s.map !== before.map || s.room !== before.room) notify(s.room ? ROOM_NAMES[s.room] : MAPS[s.map])
     else if (s.party.length > before.party.length) {
       notify(s.party.at(-1)!.name + ' 加入队伍')
       sound('win')
@@ -237,7 +283,7 @@ async function send(action: Action) {
       sound('open')
     }
     render()
-    if (scroll) {
+    if (scroll && !profile) {
       const list = layer.querySelector('.items') || base.querySelector('.body')
       if (list) list.scrollTop = scroll
     }
@@ -271,7 +317,7 @@ async function submit(form: HTMLFormElement) {
   }
 }
 function active(s: GameState) {
-  return s.party.filter((a) => a.hp > 0)[moves.length]
+  return battleOrder(s).filter((a) => a.hp > 0)[moves.length]
 }
 function selectSkill(s: GameState, k: Skill) {
   if (k.disabled) {
@@ -289,6 +335,25 @@ function selectTarget(s: GameState, id: string) {
   render()
 }
 function back() {
+  if (popup === 'legacy') {
+    void send({ type: 'renameLater' })
+    return
+  }
+  if (popup === 'create') {
+    goHome()
+    return
+  }
+  if (popup === 'overwrite') {
+    open('restart')
+    return
+  }
+  if (popup === 'restart' && file) {
+    popup = ''
+    if (playing) stage.show(file.state, true)
+    else void stage.title()
+    render()
+    return
+  }
   if (popup) {
     open(layerPrevious)
     return
@@ -324,6 +389,11 @@ async function act(command: string) {
       } catch {
         notify('浏览器未允许全屏')
       }
+      render()
+      return
+    case 'score':
+    case 'effects':
+      toggleMix(what)
       render()
       return
     case 'sound':
@@ -391,17 +461,48 @@ async function act(command: string) {
     case 'pause':
     case 'account':
     case 'atlas':
-    case 'restart':
+    case 'rename':
+    case 'arrange':
       open(what)
       return
     case 'bag':
-      role = (id ?? 'hero') as Role
+      role = (id ?? file?.state.party[0].id ?? 'hero') as Role
       open('bag')
       return
-    case 'confirmRestart':
-      open()
-      await send({ type: 'restart' })
+    case 'restart':
+      chosen = 'hero'
+      draft = ''
+      popup = 'restart'
+      stage.preview(chosen)
+      render()
       return
+    case 'role':
+      chosen = id as Role
+      draft = document.querySelector<HTMLInputElement>('#creator [name=name]')!.value
+      stage.preview(chosen)
+      renderLayer()
+      return
+    case 'confirmRestart':
+      if (popup === 'overwrite') await send({ type: 'restart', role: chosen, name: draft })
+      return
+    case 'later':
+      await send({ type: 'renameLater' })
+      return
+    case 'swap': {
+      if (!file || !canArrange(file.state)) return
+      if (swap && swap !== id) {
+        const order = battleOrder(file.state).map((a) => a.id)
+        const i = order.indexOf(swap),
+          j = order.indexOf(id as Role)
+        ;[order[i], order[j]] = [order[j], order[i]]
+        swap = undefined
+        await send({ type: 'formation', order })
+      } else {
+        swap = swap === id ? undefined : (id as Role)
+        renderLayer()
+      }
+      return
+    }
     case 'poi':
       open()
       stage.navigate(id)
@@ -417,8 +518,7 @@ async function act(command: string) {
   switch (what) {
     case 'lead': {
       const ids = objective(s).ids
-      if (ids.length > 1) open('fork')
-      else if (ids[0]) {
+      if (ids[0]) {
         open()
         stage.navigate(ids[0])
       }
@@ -453,7 +553,19 @@ async function act(command: string) {
 }
 document.addEventListener('submit', (e) => {
   e.preventDefault()
-  void submit(e.target as HTMLFormElement)
+  const form = e.target as HTMLFormElement
+  if (form.id === 'auth') return void submit(form)
+  if (!file || busy || sync.busy) return
+  const name = String(new FormData(form).get('name')).trim()
+  const rename = form.id === 'rename'
+  const error = nameError(name, rename ? file.state.party[0].id : chosen)
+  el('nameError').textContent = error
+  if (error) return
+  if (rename) void send({ type: 'rename', name })
+  else if (popup === 'restart') {
+    draft = name
+    open('overwrite')
+  } else if (popup === 'create') void send({ type: 'create', role: chosen, name })
 })
 document.addEventListener('click', (e) => {
   const node = e.target as HTMLElement

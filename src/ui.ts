@@ -57,7 +57,10 @@ import {
   TentTree,
   type IconNode
 } from 'lucide'
-import { muted } from './music'
+import { muted, scoreOff, effectsOff } from './music'
+import { battleOrder, canArrange, frontCount } from '../shared/formation'
+import { pointName, roleName } from '../shared/roles'
+import { ROOM_NAMES } from '../shared/rooms'
 import {
   ITEMS,
   MAPS,
@@ -162,7 +165,7 @@ export function title(data?: { username: string; state: GameState }) {
     <div class="subtitle"><i></i>消失的晨钟<i></i></div>
    </div>
    <div class="title-actions">
-    ${button('start', data ? '继续冒险' : '开始冒险', 'sword', 'gold')}
+    ${button('start', data ? (data.state.flags.creating ? '创建主角' : '继续冒险') : '开始冒险', 'sword', 'gold')}
     ${data ? button('account', esc(data.username) + ' · ' + MAPS[data.state.map], 'user', 'dark') : button('login', '读取存档', 'book', 'dark')}
     <button data-do="help" class="plain">${icon('help', 16)} 玩法指南</button>
    </div>
@@ -175,7 +178,7 @@ export function windowBox(title: string, pic: string, inside: string, cls = '', 
  <header>${icon(pic, 25)}<h2>${title}</h2>${back ? round(back, 'x', '关闭') : ''}</header><div class="body">${inside}</div></section></div>`
 }
 export function auth(register: boolean) {
-  const text = register ? '创建冒险者' : '读取存档'
+  const text = register ? '创建账号' : '读取存档'
   return windowBox(
     text,
     register ? 'feather' : 'book',
@@ -183,8 +186,8 @@ export function auth(register: boolean) {
  <label>用户名<input name="username" required minlength="2" maxlength="24" autocomplete="username" placeholder="2～24 位汉字、字母或数字" autocapitalize="off"></label>
  <label>密码<div class="secret"><input name="password" required type="password" minlength="8" maxlength="72" autocomplete="${register ? 'new' : 'current'}-password" placeholder="游戏专用密码，至少 8 位"><button type="button" aria-label="显示密码" data-do="peek">${icon('eye', 19)}</button></div></label>
  <div id="loginError" role="alert"></div>
- <button class="btn gold" type="submit">${icon(register ? 'sword' : 'login')}${register ? '注册并出发' : '登录并继续'}</button>
- <button class="plain" type="button" data-do="${register ? 'login' : 'register'}">${register ? '已有账号，登录续玩' : '第一次来？创建冒险者'}</button>
+ <button class="btn gold" type="submit">${icon(register ? 'sword' : 'login')}${register ? '注册并选择职业' : '登录并继续'}</button>
+ <button class="plain" type="button" data-do="${register ? 'login' : 'register'}">${register ? '已有账号，登录续玩' : '第一次来？创建账号'}</button>
  </form>`,
     'compact'
   )
@@ -194,44 +197,48 @@ export function manual() {
     '玩法指南',
     'book',
     `<div class="guide">
- <h3>${icon('compass')} 寻找晨钟</h3><p>晨曦村已三天没有日出。先去村口广场找村长，追寻同伴与铜钟的下落。金色叹号标记当前目标，岔路两侧都能探索。</p>
+ <h3>${icon('compass')} 寻找晨钟</h3><p>晨曦村已三天没有日出。先去村口广场找村长，追寻同伴与铜钟的下落。金色叹号标记当前目标。沿森林、磨坊、教堂寻找伙伴。村内与磨坊对岸的八栋房屋都可入内。</p>
  <h3>${icon('step')} 走近并交谈</h3><p>按 WASD 或方向键移动，按 E 或空格交互。手机可用左下摇杆移动。点地面行走，点路标或任务可自动走近。按 Esc 返回。</p>
- <h3>${icon('fight')} 并肩作战</h3><p>先看敌人下回合的动作，依次为伙伴选择招式与目标。普通攻击恢复魔力，防御化解重击。全员就绪后确认行动。战败可重新挑战。</p>
+ <h3>${icon('fight')} 并肩作战</h3><p>开战前可以交换两人站位。前排先行动，也更容易被近战攻击。第一轮确认行动后，阵型锁定到战斗结束。普通攻击恢复魔力，防御化解重击。全员就绪后确认行动。战败可重新挑战。</p>
  <h3>${icon('save')} 再会</h3><p>每回合自动存档。换设备时连接同一游戏服务，使用原账号登录即可续玩。离线时冒险暂停，重连后自动恢复。</p></div>`
   )
 }
 const portraits = { hero: 'sword', ranger: 'bow', mage: 'magic', healer: 'sun' }
 function meter(a: Actor) {
-  return `<div class="stats"><div><b>${a.name}</b><span>Lv.${a.level}</span></div>
+  return `<div class="stats"><div><b>${esc(a.name)}</b><span>Lv.${a.level}</span></div>
  <div><progress class="life" value="${a.hp}" max="${a.maxHp}"></progress><small>${a.hp}/${a.maxHp}</small></div>
  <div><progress value="${a.mp}" max="${a.maxMp}"></progress><small>${a.mp}/${a.maxMp}</small></div></div>`
 }
 const badge = (role: Role) => `<span class="badge ${role}">${icon(portraits[role], 21)}</span>`
 const purse = (s: GameState) => `<b class="coins">${icon('coins', 18)} ${s.gold}</b>`
 export const actionIcon = (id: string) =>
-  ({
-    enemy: 'fight',
-    exit: 'step',
-    shop: 'shop',
-    rest: 'heart',
-    npc: 'chat',
-    puzzle: 'key',
-    object: 'hand',
-    chest: 'bag'
-  })[POINTS[id].kind]
-export function nearby(id: string) {
-  return id ? button('poi:' + id, POINTS[id].name + ' <kbd>E</kbd>', actionIcon(id), 'gold') : ''
+  id.endsWith('Door')
+    ? 'home'
+    : {
+        enemy: 'fight',
+        exit: 'step',
+        shop: 'shop',
+        rest: 'heart',
+        npc: 'chat',
+        puzzle: 'key',
+        object: 'hand',
+        chest: 'bag'
+      }[POINTS[id].kind]
+export function nearby(id: string, s?: GameState) {
+  return id
+    ? button('poi:' + id, (s ? pointName(s, id) : POINTS[id].name) + ' <kbd>E</kbd>', actionIcon(id), 'gold')
+    : ''
 }
 export function hud(s: GameState, near: string) {
   const q = objective(s)
   return `<div class="hud">
- <div class="leftTop"><div class="zone">${icon('compass', 23)}<b>${MAPS[s.map]}</b><i></i>${purse(s)}</div>
+ <div class="leftTop"><div class="zone">${icon('compass', 23)}<b>${s.room ? ROOM_NAMES[s.room] : MAPS[s.map]}</b><i></i>${purse(s)}</div>
  <button class="goal" data-do="lead">${icon('flag', 16)}<span>${q.text}</span>${icon('next', 15)}</button></div>
  <div class="tools top">${round('journal', 'scroll', '任务手册 J')}${round('atlas', 'map', '区域地图 M')}${round('bag', 'bag', '背包 B')}${round('pause', 'menu', '游戏菜单')}</div>
  <div class="party">${s.party.map((a) => `<button data-do="bag:${a.id}" class="friend ${!a.hp ? 'down' : ''}">${badge(a.id)}${meter(a)}</button>`).join('')}</div>
  <div class="keys">移动 <kbd>W A S D</kbd> 　交互 <kbd>E</kbd></div>
  <div class="stick" id="stick"><i></i></div>
- <div id="near">${nearby(near)}</div>
+ <div id="near">${nearby(near, s)}</div>
  <div class="synced">${icon('save', 15)} 已保存</div>
  </div>`
 }
@@ -253,14 +260,16 @@ export function pause(data: { username: string; state: GameState }, playing: boo
   const settings = playing
     ? button('sound', muted ? '开启声音' : '关闭声音', muted ? 'mute' : 'sound') +
       (document.fullscreenEnabled ? button('full', '切换全屏', 'full') : '') +
+      button('score', scoreOff ? '开启配乐' : '关闭配乐', 'bell') +
+      button('effects', effectsOff ? '开启音效' : '关闭音效', 'sound') +
       button('help', '玩法指南', 'book') +
       button('home', '返回标题', 'home')
     : ''
   return windowBox(
     playing ? '游戏菜单' : '我的冒险',
     'user',
-    `<div class="profile">${badge('hero')}<div><h3>${esc(data.username)}</h3><p>${MAPS[s.map]}　·　Lv.${s.party[0].level}　·　${s.party.length} 人</p></div></div>
- <div class="menu">${button('back', playing ? '继续游戏' : '返回', 'next', 'gold')}${settings}${button('restart', '重新开始', 'reset')}${button('logout', '退出账号', 'exit')}</div>`,
+    `<div class="profile">${badge(s.party[0].id)}<div><h3>${s.flags.creating ? esc(data.username) : esc(s.party[0].name) + ' · ' + s.party[0].job}</h3><p>${s.flags.creating ? '' : esc(data.username) + '　·　'}${s.room ? ROOM_NAMES[s.room] : MAPS[s.map]}　·　Lv.${s.party[0].level}　·　${s.party.length} 人</p></div></div>
+ <div class="menu">${button('back', playing ? '继续游戏' : '返回', 'next', 'gold')}${!s.flags.creating && !s.battle && (!s.panel || s.completed) ? button('rename', '修改主角名', 'feather') : ''}${settings}${s.flags.creating ? '' : button('restart', '重新启程', 'reset')}${button('logout', '退出账号', 'exit')}</div>`,
     'compact'
   )
 }
@@ -381,11 +390,12 @@ export function combat(s: GameState, moves: Move[], skill: Skill | undefined, fa
     .filter((e) => e.hp > 0)
     .map(
       (e) =>
-        `<div class="enemybar"><div class="spread"><b>${e.name}</b><span>${dragon ? '绳结 ' + b.rope + ' · 卡扣 ' + b.lock : e.hp + ' / ' + e.maxHp}</span></div><progress value="${e.hp}" max="${e.maxHp}"></progress><small class="${e.charge ? 'charge' : ''}">${e.intent.split(' · ')[0]} → ${e.target === 'all' ? '全队' : ROLES[e.target].name}</small></div>`
+        `<div class="enemybar"><div class="spread"><b>${e.name}</b><span>${dragon ? '绳结 ' + b.rope + ' · 卡扣 ' + b.lock : e.hp + ' / ' + e.maxHp}</span></div><progress value="${e.hp}" max="${e.maxHp}"></progress><small class="${e.charge ? 'charge' : ''}">${e.intent.split(' · ')[0]} → ${e.target === 'all' ? '全队' : esc(roleName(s, e.target))}</small></div>`
     )
     .join('')
-  const actor = s.party.filter((a) => a.hp > 0)[moves.length]
-  const list = s.party
+  const order = battleOrder(s)
+  const actor = order.filter((a) => a.hp > 0)[moves.length]
+  const list = order
     .map((a) => {
       const act = moves.find((o) => o.actor === a.id)
       const name = act ? skillsFor(s, a.id).find((sk) => sk.id === act.skill)?.name : ''
@@ -407,9 +417,72 @@ export function combat(s: GameState, moves: Move[], skill: Skill | undefined, fa
       })
       .join('')
   return `<section class="combat">
- <div class="roundn">第 ${b.round} 回合</div><div class="opponents">${bar}</div>
- <div class="tools top"><button data-do="fast" class="round">${fast ? '×2' : '×1'}</button>${round('pause', 'menu', '游戏菜单')}</div>
+ <div class="roundn">第 ${b.round} 回合</div>${canArrange(s) && moves.length === 0 && !skill ? button('arrange', '调整队形', 'turn', 'arrange') : ''}<div class="opponents">${bar}</div>
+ <div class="tools top"><button data-do="fast" class="round">${fast ? '×2.3' : '×1'}</button>${round('pause', 'menu', '游戏菜单')}</div>
  <div class="battlebar"><div class="lineup">${list}</div>
- <div class="orders"><header><b>${actor ? actor.name + (skill ? ' · ' + skill.name + '目标' : ' · 选择行动') : '全员就绪'}</b> <span id="skillhint">${skill?.description || b.hint}</span>${moves.length || skill ? button('undo', '返回', 'back', 'tiny') : ''}</header>
+ <div class="orders"><header><b>${actor ? esc(actor.name) + (skill ? ' · ' + skill.name + '目标' : ' · 选择行动') : '全员就绪'}</b> <span id="skillhint">${skill?.description || b.hint}</span>${moves.length || skill ? button('undo', '返回', 'back', 'tiny') : ''}</header>
  <div class="commands">${commands}</div></div></div></section>`
+}
+
+const specialties: Record<Role, [string, string]> = {
+  hero: ['剑与圆盾 · 旭日斩', '用剑斩开护甲，也能举盾替同伴挡下重击。'],
+  ranger: ['白桦弓 · 破甲箭', '抢先射穿敌人的护甲，为同伴打开突破口。'],
+  mage: ['雷晶杖 · 雷鸣', '以雷电击穿铜甲，用微弱的电流解开机关。'],
+  healer: ['百合权杖 · 圣辉', '用圣光穿透护甲，祈愿能唤醒倒下的伙伴。']
+}
+export function creation(role: Role, name: string, restart: boolean) {
+  return `<div class="shade creating"><section class="window" role="dialog" aria-modal="true" aria-label="创建主角">
+  <header>${icon('feather')}<h2>${restart ? '重新启程' : '创建主角'}</h2>${round('back', 'x', '返回')}</header>
+  <form class="body" id="creator">
+  <label>你的名字<input name="name" autocomplete="off" maxlength="12" placeholder="给冒险者取个名字" value="${esc(name)}" required></label>
+  <div class="jobs" role="group" aria-label="职业">${(Object.keys(ROLES) as Role[])
+    .map(
+      (key) =>
+        `<button type="button" data-do="role:${key}" aria-pressed="${key === role}">${badge(key)}${ROLES[key].job}</button>`
+    )
+    .join('')}</div>
+  <div class="specialty"><h3>${specialties[role][0]}</h3><p>${specialties[role][1]}</p></div>
+  <div id="nameError" role="alert"></div>
+  <button type="submit" class="btn gold">${icon('step')}${restart ? '确认角色' : '踏上旅程'}</button>
+  </form></section></div>`
+}
+export function rename(s: GameState, later: boolean) {
+  return windowBox(
+    '修改主角名',
+    'feather',
+    `<form id="rename">
+  <div class="profile">${badge(s.party[0].id)}<div><h3>${s.party[0].job}</h3><p>等级与冒险进度将保留。</p></div></div>
+  <label>你的名字<input name="name" autocomplete="off" maxlength="12" required value="${esc(s.party[0].name)}"></label>
+  <div id="nameError" role="alert"></div>
+  <button class="btn gold" type="submit">${icon('check')}保存名字</button>
+  ${later ? button('later', '稍后再说') : ''}</form>`,
+    'compact',
+    later ? 'later' : 'back'
+  )
+}
+export function arrange(s: GameState, selected?: Role) {
+  const order = battleOrder(s)
+  const cut = frontCount(order.length)
+  const rank = (actors: Actor[]) =>
+    actors
+      .map(
+        (a) =>
+          `<button data-do="swap:${a.id}" class="friend" aria-pressed="${a.id === selected}">${badge(a.id)}${meter(a)}</button>`
+      )
+      .join('')
+  return windowBox(
+    '调整队形',
+    'turn',
+    `<div class="ranks">
+  <div class="threats">${s.battle!.enemies.map((e) => `<span>${icon('target', 16)} ${e.name} → ${e.target === 'all' ? '全队' : esc(roleName(s, e.target))}</span>`).join('')}</div>
+  <div class="rank"><b>前排</b>${rank(order.slice(0, cut))}</div>
+  <div class="rank"><b>后排</b>${rank(order.slice(cut))}</div>
+  <div class="sequence">出手顺序　${order
+    .filter((a) => a.hp > 0)
+    .map((a) => esc(a.name))
+    .join(' → ')}</div>
+  <p aria-live="polite">${selected ? '再选一位与' + esc(roleName(s, selected)) + '交换位置。' : '点选两位队员换位。前排先行动，优先承受近战攻击。'}</p>
+  ${button('back', '返回指令', 'check', 'gold')}</div>`,
+    'arrangement'
+  )
 }
