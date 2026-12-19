@@ -1,10 +1,10 @@
 """用 Blender 5.3 的独立后台实例制作 Mini Rouge 的角色模型。
 
-在 Blender MCP 的 execute_blender_code 中运行如下两行，并替换项目路径及角色代号。
+在 Blender MCP 的 execute_blender_code_for_cli 中运行如下两行，并替换项目路径及角色代号。
 import runpy
 result = runpy.run_path('/项目路径/art/models.py', init_globals={'MODEL': 'hero'})['result']
 
-hero、ranger、mage、healer、dragon 均导出 Idle、Walk、Attack 三个动画。
+hero、ranger、mage、healer、dragon 分别导出独立的战斗姿势与技能动画。
 执行时会清空后台场景，重建对应的 art/*.blend 和 public/models/*.glb。
 """
 import bpy
@@ -252,7 +252,7 @@ def champion():
     for side in [0,-1]:
         sweep([(row[side][0],row[side][1],row[side][2],.009) for row in rows],gold,6)
     crest(0,-.261,.807,.111)
-    bone='Arm.R'
+    bone='Grip.R'
     def blade(z,w):
         return (-.333-z*.44,.18+z*.93,.667+z*.64,w)
     sweep([blade(-.137,.022),blade(.117,.022)],leather)
@@ -261,7 +261,7 @@ def champion():
     x,y,z,_=blade(.129,0)
     line((x-.128,y-.045,z),(x+.128,y+.045,z),.023,gold,8,True)
     ball(x,y,z,.049,.049,.049,gold,10,6,True)
-    bone='Arm.L'
+    bone='Grip.L'
     ball(.344,.246,.744,.225,.056,.237,leather,24,8)
     ball(.344,.274,.744,.202,.046,.215,'9b2e27',24,8)
     arc(.344,.264,.744,.216,.227,.022,gold,n=32,gloss=True)
@@ -278,8 +278,113 @@ def humanoid():
         joint('Leg.'+key,(.112*s,0,.566),'Root')
         joint('Boot.'+key,(.132*s,.01,.294),'Leg.'+key)
         joint('Arm.'+key,(.203*s,.0,.955),'Torso')
+        joint('Grip.'+key,(.329*s,.17,.664),'Arm.'+key)
+
+# 战斗动作用归一化时间，0.32 蓄势，0.48 松弦，0.58 接触，1.0 复位。
+def battle_pose(name,t,k):
+    sign=1 if k.endswith('.R') else -1
+    def ramp(a,b):
+        u=min(1,max(0,(t-a)/(b-a)))
+        return u*u*(3-2*u)
+    def pulse(a,b,c,d):
+        return ramp(a,b)*(1-ramp(c,d))
+    wind=pulse(0,.31,.36,.54)
+    strike=pulse(.32,.56,.65,.97)
+    brace=pulse(0,.44,.74,1)
+    lift=pulse(.18,.43,.51,.88)
+    snap=pulse(0,.18,.24,.81)
+    step=sin(pi*t)**2
+    if MODEL=='dragon':
+        beat=sin(4*pi*t)*step
+        if name=='Ready':
+            data={'Torso':(7*brace,), 'Head':(9*brace,4*beat), 'Tail':(0,24*beat),
+                  'Wing':(-7*brace,14*sign*brace,sign*(18*brace+8*beat))}
+        elif name=='Charge':
+            data={'Torso':(6*wind+7*strike,0,0,.09*lift), 'Head':(13*wind-6*strike,),
+                  'Tail':(-17*strike,24*beat), 'Wing':(0,-34*sign*lift,sign*(36*wind-41*strike)),
+                  'Foot':(29*sign*beat-21*strike,), 'Hind':(-27*sign*beat,)}
+        elif name=='Attack':
+            data={'Torso':(-10*wind+9*strike,16*wind-24*strike,0,.055*step),
+                  'Head':(9*wind,-12*wind+16*strike), 'Tail':(0,33*step),
+                  'Foot.R':(-58*lift-22*strike,26*strike,-12*step),
+                  'Wing':(4*wind,14*sign*beat,-25*sign*step)}
+        else:  # 解开束缚后呼气
+            data={'Torso':(-4*lift+4*strike,0,0,-.034*strike),
+                  'Head':(-9*lift+7*strike,9*step), 'Tail':(-6*strike,20*step),
+                  'Wing':(0,8*sign*step,sign*(9*lift-20*strike))}
+        return data.get(k,data.get(k.split('.')[0],()))
+    data={'Torso':(6*step,), 'Head':(-4*step,), 'Cape':(18*step,),
+          'Leg.L':(-14*step,), 'Leg.R':(12*step,), 'Boot.L':(16*step,)}
+    if name=='Recoil':
+        data.update({'Torso':(-19*snap,13*snap,-4*snap), 'Head':(-11*snap,),
+                     'Arm.L':(22*snap,), 'Arm.R':(27*snap,), 'Cape':(-7*step,)})
+    elif name=='Rise':
+        data.update({'Torso':(28*wind-6*strike,), 'Head':(16*wind-9*strike,),
+                     'Arm.L':(-25*strike,0,24*lift), 'Arm.R':(-25*strike,0,-24*lift)})
+    elif name in ('Item','Untie'):
+        reach=name=='Untie'
+        data.update({'Torso':((29 if reach else 6)*step,-21*step), 'Head':(11*wind-10*strike,),
+                     'Arm.R':(-37*wind-(82 if reach else 53)*strike,27*strike,14*step),
+                     'Arm.L':(-26*lift,0,28*step), 'Grip.L':(25*lift,), 'Cape':(-12*step,)})
+    elif name in ('Guard','Cover'):
+        cover=name=='Cover'
+        data.update({'Torso':(12*brace,(31 if cover else 21)*brace), 'Head':(-7*brace,-17*brace),
+                     'Leg.R':(21*brace,), 'Boot.R':(12*brace,), 'Arm.R':(13*brace,0,-16*brace)})
+        if MODEL=='hero':
+            data.update({'Arm.L':((-58 if cover else -40)*brace,-27*brace,-13*brace),
+                         'Grip.L':((48 if cover else 32)*brace,4*brace)})
+        elif MODEL=='ranger':
+            data.update({'Torso':(24*brace,-17*brace), 'Arm.R':(-78*brace,41*brace,14*brace),
+                         'Arm.L':(-23*brace,0,28*brace), 'Grip.L':(7*brace,0,38*brace)})
+        else:
+            data.update({'Arm.L':(-45*brace,-32*brace), 'Arm.R':(-53*brace,37*brace),
+                         'Grip.L':(28*brace,0,(66 if MODEL=='mage' else 9)*brace)})
+    elif MODEL=='hero':
+        if name=='Slash':
+            data.update({'Torso':(22*wind-4*strike,-34*wind+34*strike),
+                         'Head':(-17*wind+8*strike,26*wind-28*strike),
+                         'Arm.R':(24*wind-55*strike,0,-26*wind), 'Grip.R':(28*wind+61*strike,),
+                         'Arm.L':(-23*wind+13*strike,), 'Cape':(41*strike,)})
+        else:
+            data.update({'Torso':(11*strike,-31*wind+21*strike),
+                         'Head':(-7*strike,21*wind-17*strike), 'Arm.L':(-23*wind,),
+                         'Arm.R':(-36*step,-31*wind+16*strike,-23*wind),
+                         'Grip.R':(52*step,-11*wind-12*strike)})
+    elif MODEL=='ranger':
+        draw=pulse(0,.33,.4,.5)
+        aim=pulse(.04,.34,.58,.92)
+        angle={'Attack':26,'Arrow':36,'Shoot':31}[name]
+        tilt=-8 if name=='Shoot' else 0
+        data.update({'Torso':((-3+tilt)*aim,-angle*aim), 'Head':(3*aim,angle*aim),
+                     'Arm.L':(-84*aim,-12*aim), 'Grip.L':(85*aim,0,angle*aim),
+                     'Arm.R':(-78*draw-23*strike,88*draw,3*draw-27*strike),
+                     'Cape':(16*strike,)})
+    else:
+        arc=sin(2*pi*t)*step
+        if name=='Prayer':
+            data.update({'Torso':(14*wind-3*strike,), 'Head':(17*wind-8*strike,),
+                         'Arm.L':(-33*step,-34*wind+13*strike,13*strike),
+                         'Grip.L':(14*step,), 'Arm.R':(-49*step,35*wind-32*strike,-19*strike)})
+        elif name=='Glow':
+            data.update({'Torso':(-9*wind+12*strike,23*arc), 'Head':(4*wind,-14*arc),
+                         'Arm.L':(-67*lift-29*strike,34*arc,28*arc), 'Grip.L':(54*lift,),
+                         'Arm.R':(-62*strike,24*strike)})
+        elif name=='Lightning':
+            data.update({'Torso':(-14*wind+19*strike,-11*step), 'Head':(-12*wind+6*strike,),
+                         'Arm.L':(-108*wind-24*strike,11*strike), 'Grip.L':(99*wind+31*strike,),
+                         'Arm.R':(-27*step,0,-29*step)})
+        elif name=='Spark':
+            data.update({'Arm.L':(-61*step,), 'Grip.L':(44*step,), 'Arm.R':(-64*lift,33*lift),
+                         'Head':(-12*step,)})
+        else:
+            data.update({'Arm.L':(-36*lift,11*strike), 'Grip.L':(25*wind+51*strike,),
+                         'Arm.R':(-14*strike,), 'Torso':(9*strike,14*arc)})
+    return data.get(k,())
 
 def pose(name,p,k):
+    if name not in ('Idle','Walk'):
+        angles=battle_pose(name,p,k)
+        return angles+(0,)*(4-len(angles))
     a,b=sin(tau*p),cos(tau*p)
     x=y=z=h=0
     sign=1 if k.endswith('.R') else -1
@@ -292,11 +397,6 @@ def pose(name,p,k):
             if k.startswith('Foot.'): x=26*a*sign
             if k.startswith('Hind.'): x=-19*a*sign
             if k=='Torso': h=.046*a*a
-        if name=='Attack':
-            thrust=sin(p*pi)**2
-            if k=='Torso': x=14*a*thrust; h=.115*thrust
-            if k=='Head': x=8*a*thrust; y=-14*thrust
-            if k.startswith('Wing.'): z=-sign*28*thrust
         return (x,y,z,h)
     if name=='Walk':
         if k=='Root': h=.035*a*a
@@ -307,19 +407,6 @@ def pose(name,p,k):
         if k.startswith('Boot.'): x=max(0,b*sign)*(16 if robe else 37)
         if k.startswith('Arm.'): x=-(11 if robe else 17)*a*sign
         if k=='Cape': x=14+6*b
-    elif name=='Attack':
-        strike=sin(pi*p)**2
-        wind=sin(tau*p)*strike
-        if k=='Torso': y=-42*wind; x=-13*strike
-        if k=='Head': y=22*wind; x=9*strike
-        if k=='Arm.R': x=-54*strike-70*wind; y=14*wind
-        if k=='Arm.L': x=-19*strike
-        if MODEL!='hero':
-            if k=='Torso': y=26*strike
-            if k=='Head': y=-18*strike
-            if k=='Arm.R': x=-43*strike; y=-22*wind
-            if k=='Arm.L': x=-66*strike if MODEL=='ranger' else -37*wind; z=-12*strike
-        if k=='Cape': x=25*strike
     else:
         if k=='Torso': x=1.7*a; h=.012*(1-b)
         if k=='Head': x=-1.5*a; y=4*b
@@ -375,7 +462,11 @@ def build():
         obj.modifiers.new(name='Puppet',type='ARMATURE').object=rig
     rig.animation_data_create()
     ad=rig.animation_data
-    for name,length in [('Idle',60),('Walk',20),('Attack',24)]:
+    moves={'hero':['Slash','Cover'], 'ranger':['Arrow','Shoot'], 'mage':['Lightning','Spark'],
+           'healer':['Prayer','Glow'], 'dragon':['Ready','Charge','Relief']}[MODEL]
+    if MODEL!='dragon':
+        moves+=['Guard','Recoil','Rise','Item','Untie']
+    for name,length in [('Idle',60),('Walk',20),('Attack',24)]+[(m,24) for m in moves]:
         action=bpy.data.actions.new(name)
         ad.action=action
         for k in bones:
@@ -385,6 +476,9 @@ def build():
                 x,y,z,h=pose(name,t/length,k)
                 j.rotation_euler=(radians(x),radians(y),radians(z))
                 j.location=(0,h,0)
+                if k=='String' and name in ('Attack','Arrow','Shoot'):
+                    draw=max(0,min(t/7,1,(11-t)/2))
+                    j.location=(-.132*draw,0,-.05*draw)
                 j.keyframe_insert(data_path='rotation_euler',frame=t+1)
                 j.keyframe_insert(data_path='location',frame=t+1)
         track=ad.nla_tracks.new()
@@ -455,6 +549,7 @@ def cloak(c,edge,long=False):
         crest(0,.226,.941,.068)
     if long:
         for s in [-1,1]:
+            bone='Arm.L' if s==1 else 'Arm.R'
             sweep([(.236*s,0,.92,.09),(.294*s,.015,.827,.109),(.329*s,.042,.688,.129),(.332*s,.066,.617,.137)],c,18)
             sweep([(.334*s,.064,.612,.139),(.332*s,.063,.638,.139)],edge,18)
 
@@ -476,14 +571,19 @@ def rogue():
         sweep([(.318+i*.063,-.341,1.126,.013),(*q,.024),(q[0]+.026,q[1],q[2]+.04,.014)],white,5)
     line((-.102,.15,.725),(.113,.175,.867),.024,saddle)
     crest(.007,.175,.796,.04)
-    bone='Arm.L'
+    bone='Grip.L'
     # 木制反曲弓和拉弦
     for s in [-1,1]:
         sweep([(.331,.206,.664,.022),(.357,.197,.664+s*.18,.025),(.425,.135,.664+s*.33,.026),
                (.425,.014,.664+s*.461,.017),(.422,-.075,.664+s*.488,.01),(.424,-.08,.664+s*.535,.003)],saddle)
         ball(.422,-.065,.664+s*.49,.021,.022,.026,gold)
         ball(.344,.21,.664+s*.122,.027,.027,.025,gold)
-    line((.42,-.061,.176),(.42,-.061,1.154),.004,white,5)
+    # 弦两端跟弓，中央跟随右手蓄势，在箭离弦时回弹。
+    joint('String',(.42,-.061,.664),'Grip.L')
+    sweep([(.42,-.061,.176,.005),(.42,-.061,.664,.005),(.42,-.061,1.154,.005)],white,5)
+    weights=groups[part][3]
+    weights['String']=weights['Grip.L'][-10:-5]
+    del weights['Grip.L'][-10:-5]
 
 def caster(is_healer):
     global bone
@@ -519,8 +619,9 @@ def caster(is_healer):
     cloak(base,trim,True)
     loft([(0,0,.91,.349,.223),(0,0,1.031,.276,.198),(0,0,1.136,.214,.165)],c,32,fold=.048)
     loft([(0,0,.898,.361,.234),(0,0,.925,.35,.227)],trim,32,fold=.048)
-    bone='Arm.L'
+    bone='Torso'
     crest(0,.233,.957,.071)
+    bone='Grip.L'
     x=.388
     line((x,.213,.121),(x,.214,1.32),.024,'804827',11)
     for z in [.151,.583,.75,1.252,1.301]:

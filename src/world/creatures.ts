@@ -48,7 +48,16 @@ function villager(w: Clay, kind: string) {
 }
 
 const quadrupeds = ['rat', 'boar', 'wolf', 'armor']
-function critter(w: Clay, kind: string) {
+// 将造型按关节拆成独立的低面数网格，坐标仍可按同一站姿编写。
+function hinge(g: T.Group, w: Clay, key: string, x: number, y: number, z: number) {
+  const limb = w.mesh()
+  limb.name = key
+  limb.geometry.translate(-x, -y, -z)
+  limb.position.set(x, y, z)
+  g.add(limb)
+}
+
+function critter(g: T.Group, w: Clay, kind: string) {
   const wolf = kind === 'wolf',
     rat = kind === 'rat',
     gold = kind === 'armor'
@@ -56,12 +65,16 @@ function critter(w: Clay, kind: string) {
   const tuft = wolf ? 0x283a5b : rat ? 0x685059 : gold ? 0xf1b256 : 0x3f3347
   const muzzle = wolf ? 0xe6e0dd : rat ? 0xffcea0 : 0xc37e69
   w.ball(fur, [0, 0.69, -0.177], [0.575, 0.544, 0.759])
-  w.ball(fur, [0, 0.806, 0.42], [0.59, 0.527, 0.53])
+  hinge(g, w, 'Rib', 0, 0.69, 0)
   for (const d of [-1, 1]) {
     for (const j of [-1, 1]) {
       w.ball(tuft, [d * 0.323, 0.244, j * 0.42], [0.163, 0.23, 0.18])
       w.ball(fur, [d * 0.319, 0.363, j * 0.409], [0.198, 0.25, 0.23])
+      hinge(g, w, 'Leg' + d + ':' + j, d * 0.318, 0.5, j * 0.4)
     }
+  }
+  w.ball(fur, [0, 0.806, 0.42], [0.59, 0.527, 0.53])
+  for (const d of [-1, 1]) {
     if (rat) {
       w.ball(tuft, [d * 0.473, 1.18, 0.455], [0.266, 0.288, 0.122])
       w.ball(0xf29d88, [d * 0.473, 1.18, 0.517], [0.204, 0.218, 0.085])
@@ -78,26 +91,31 @@ function critter(w: Clay, kind: string) {
   }
   w.ball(muzzle, [0, 0.626, 0.882], [0.294, 0.201, 0.218])
   w.ball(rat ? 0xd07377 : 0x372538, [0, 0.722, 1.055], [0.152, 0.103, 0.101])
-  if (rat) {
-    w.bar(0xd6857d, [0, 0.53, -0.73], [0.36, 0.173, -1.19], 0.06, 0.046)
-    w.bar(0xd6857d, [0.36, 0.173, -1.19], [0.791, 0.274, -1.24], 0.046, 0.017)
-    w.ball(0xe4cba8, [0, 1.25, -0.442], [0.397, 0.359, 0.368])
-    w.cylinder(0xa07143, [0, 1.56, -0.442], 0.119, 0.091, 0.109)
-    w.cylinder(0xffecd0, [0, 1.676, -0.442], 0.196, 0.101, 0.139)
-  } else {
-    w.ball(fur, [0.255, 0.843, -0.997], [0.22, 0.4, 0.286], [-0.21, 0, -0.73])
-  }
   if (wolf) {
-    w.rock(muzzle, [0.458, 1.067, -1.039], [0.208, 0.304, 0.244], [-0.21, 0, -0.73])
     w.beam(0xc43234, [-0.071, 0.528, 1.061], [0.296, 0.298, 0.915], 0.067, 0.179)
     w.beam(0xb02936, [0.296, 0.298, 0.915], [0.325, 0.182, 0.54], 0.112, 0.072)
     w.cylinder(0xd34237, [0.325, 0.222, 0.411], 0.195, 0.201, 0.118, 9)
+  }
+  hinge(g, w, 'Head', 0, 0.78, 0.22)
+  if (rat) {
+    w.bar(0xd6857d, [0, 0.53, -0.73], [0.36, 0.173, -1.19], 0.06, 0.046)
+    w.bar(0xd6857d, [0.36, 0.173, -1.19], [0.791, 0.274, -1.24], 0.046, 0.017)
+    hinge(g, w, 'Tail', 0, 0.56, -0.67)
+    w.ball(0xe4cba8, [0, 1.25, -0.442], [0.397, 0.359, 0.368])
+    w.cylinder(0xa07143, [0, 1.56, -0.442], 0.119, 0.091, 0.109)
+    w.cylinder(0xffecd0, [0, 1.676, -0.442], 0.196, 0.101, 0.139)
+    hinge(g, w, 'Sack', 0, 0.98, -0.4)
+  } else {
+    w.ball(fur, [0.255, 0.843, -0.997], [0.22, 0.4, 0.286], [-0.21, 0, -0.73])
+    if (wolf) w.rock(muzzle, [0.458, 1.067, -1.039], [0.208, 0.304, 0.244], [-0.21, 0, -0.73])
+    hinge(g, w, 'Tail', 0.08, 0.74, -0.78)
   }
   if (kind === 'boar') {
     for (let i = 0; i < 5; i++) {
       const h = 1.29 - 0.08 * i
       w.rock(tuft, [0, h, 0.184 - 0.192 * i], [0.148, 0.341, 0.129], [-0.61, 0, 0])
     }
+    hinge(g, w, 'Mane', 0, 1.1, 0)
   }
   if (gold) {
     w.cylinder(0xffc577, [0, 1.233, 0.377], 0.276, 0.642, 0.302, 9)
@@ -108,6 +126,7 @@ function critter(w: Clay, kind: string) {
       w.rock(i % 2 === 0 ? 0xd4833a : 0xfdae4d, [0, 0.911, z], [0.689, 0.556, 0.242], [-0.36, 0, 0])
       for (const d of [-1, 1]) w.bud(tuft, [d * 0.641, 0.901, z], [0.052, 0.089, 0.077])
     }
+    hinge(g, w, 'Shell', 0, 0.97, 0)
   }
 }
 
@@ -115,7 +134,7 @@ export function createEnemy(kind: string): T.Group {
   const g = new T.Group(),
     w = new Clay()
   if (quadrupeds.includes(kind)) {
-    critter(w, kind)
+    critter(g, w, kind)
     if (kind === 'rat') g.scale.setScalar(0.795)
   } else if (['ghost', 'watcher', 'guard', 'sentinel'].includes(kind)) {
     const copper = kind === 'guard' || kind === 'sentinel'
@@ -126,20 +145,109 @@ export function createEnemy(kind: string): T.Group {
     w.ball(0x232540, [0, 1.378, 0], [0.445, 0.458, 0.44])
     w.cylinder(armor, [0, 1.763, 0], 0.214, 0.558, 0.437, 10)
     w.cylinder(trim, [0, 1.562, 0], 0.552, 0.58, 0.112, 10)
-    w.ball(trim, [0, 1.983, 0], [0.139, 0.2, 0.139])
+
     for (const d of [-1, 1]) {
       w.ball(0xffe587, [d * 0.158, 1.35, 0.41], [0.063, 0.098, 0.044], [0, 0, d * 0.31])
-      w.ball(armor, [d * 0.47, 1, 0.03], [0.197, 0.215, 0.202])
-      w.rock(trim, [d * 0.51, 0.759, 0.127], [0.162, 0.149, 0.181])
       if (copper) w.ball(0x473e49, [d * 0.244, 0.262, 0.075], [0.215, 0.259, 0.226])
     }
-    if (copper) {
-      w.cylinder(0x694632, [0.57, 1, 0.27], 0.056, 0.049, 1.83)
-      w.rock(trim, [0.57, 1.92, 0.27], [0.156, 0.39, 0.139])
-      w.cylinder(trim, [-0.499, 0.927, 0.359], 0.436, 0.436, 0.149, 10, [1.57, 0, 0])
-      w.cylinder(armor, [-0.499, 0.927, 0.42], 0.367, 0.367, 0.085, 10, [1.57, 0, 0])
+    hinge(g, w, 'Body', 0, 0.88, 0)
+    w.ball(trim, [0, 1.983, 0], [0.139, 0.2, 0.139])
+    if (!copper) w.rock(kind === 'ghost' ? 0x72faec : 0xffea6e, [0, 2.15, 0], [0.112, 0.27, 0.112])
+    hinge(g, w, 'Light', 0, 1.86, 0)
+    for (const d of [-1, 1]) {
+      w.ball(armor, [d * 0.47, 1, 0.03], [0.197, 0.215, 0.202])
+      w.rock(trim, [d * 0.51, 0.759, 0.127], [0.162, 0.149, 0.181])
+      if (copper && d === 1) {
+        w.cylinder(0x694632, [0.57, 1, 0.27], 0.056, 0.049, 1.83)
+        w.rock(trim, [0.57, 1.92, 0.27], [0.156, 0.39, 0.139])
+      } else if (copper) {
+        w.cylinder(trim, [-0.499, 0.927, 0.359], 0.436, 0.436, 0.149, 10, [1.57, 0, 0])
+        w.cylinder(armor, [-0.499, 0.927, 0.42], 0.367, 0.367, 0.085, 10, [1.57, 0, 0])
+      }
+      hinge(g, w, d > 0 ? 'Spear' : 'Shield', d * 0.41, 1.06, 0)
     }
-  } else villager(w, kind)
-  g.add(w.mesh())
+  } else {
+    villager(w, kind)
+    g.add(w.mesh())
+  }
   return g
+}
+
+// Ready 会在玩家思考时一直循环。攻击由同一时间线驱动，命中点固定在 0.56。
+export function poseCreature(g: T.Group, kind: string, move: string, p: number, clock: number) {
+  const charge = move === 'Charge',
+    attack = charge || move === 'Attack'
+  const ready = move === 'Ready',
+    idle = move === 'Idle' || ready
+  const wave = Math.sin(clock * 3 + g.id)
+  const hit = move === 'Recoil' ? Math.sin(Math.PI * Math.sqrt(p)) : 0
+  const wind = ready ? 0.82 + 0.14 * wave : attack ? Math.sin(Math.PI * Math.min(1, p / 0.53)) : 0
+  const strike = attack ? Math.sin(Math.PI * T.MathUtils.clamp((p - 0.31) / 0.58, 0, 1)) ** 2 : 0
+  const step = attack ? Math.sin(p * Math.PI * (charge ? 8 : 4)) * Math.sin(Math.PI * p) : 0
+  const sway = idle ? 0.055 * wave : 0
+  if (quadrupeds.includes(kind)) {
+    const rat = kind === 'rat',
+      wolf = kind === 'wolf',
+      boar = kind === 'boar'
+    const stride = wolf ? 0.88 : rat ? 0.57 : 0.36
+    g.rotation.set(
+      (wolf ? 0.26 : 0.14) * wind - (rat ? 0.24 : 0.04) * strike - 0.24 * hit,
+      kind === 'armor' ? 0.45 * strike : 0,
+      rat ? 0.17 * hit : 0
+    )
+    g.scale.y = (rat ? 0.795 : 1) * (1 + 0.25 * sway - (rat ? 0.24 : 0.12) * wind)
+    const scrape = ready ? Math.max(0, Math.sin(clock * 9)) : 0
+    for (const d of [-1, 1])
+      for (const j of [-1, 1]) {
+        g.getObjectByName('Leg' + d + ':' + j)!.rotation.x =
+          step * stride * j * d -
+          (wolf || rat ? 0.68 : 0.29) * j * strike +
+          (d === 1 && j === 1 && boar ? 0.67 * scrape : 0) +
+          0.27 * hit * j
+      }
+    g.getObjectByName('Head')!.rotation.set(
+      0.27 * wind + (boar ? -0.45 : 0.14) * strike - 0.3 * hit,
+      sway + 0.12 * hit,
+      0
+    )
+    g.getObjectByName('Tail')!.rotation.set(0.25 * strike, 0.17 * Math.sin(clock * 4) + 0.65 * step, 0)
+    if (rat)
+      g.getObjectByName('Sack')!.rotation.set(
+        -0.65 * wind + 0.42 * strike,
+        0.5 * hit,
+        0.45 * hit + 0.19 * step
+      )
+    if (boar)
+      g.getObjectByName('Mane')!.rotation.x = 0.24 * wind - 0.29 * strike + 0.38 * hit * Math.sin(23 * p)
+    if (kind === 'armor')
+      g.getObjectByName('Shell')!.rotation.x = 0.19 * wind - 0.17 * strike + 0.21 * hit * Math.sin(15 * p)
+    return
+  }
+  const sentinel = kind === 'sentinel',
+    copper = sentinel || kind === 'guard'
+  if (!copper && kind !== 'ghost' && kind !== 'watcher') return
+  const spin = kind === 'watcher' && charge ? Math.PI * 2 * T.MathUtils.smoothstep(p, 0.02, 0.63) : 0
+  g.position.y = copper
+    ? Math.abs(step) * 0.09 - 0.13 * wind
+    : 0.08 + 1.7 * sway + 0.32 * wind - 0.21 * strike
+  g.rotation.set(
+    -0.24 * hit + 0.13 * strike,
+    spin + (copper ? -0.34 * wind + 0.51 * strike : 0),
+    copper ? 0.12 * hit : (kind === 'ghost' ? 0.14 : 0.49) * (strike - wind) + 0.41 * hit
+  )
+  const lance = g.getObjectByName('Spear')!,
+    shield = g.getObjectByName('Shield')!
+  if (copper) {
+    lance.rotation.set(
+      (sentinel ? -0.85 : 0.32) * wind + (sentinel ? 1.96 : charge ? 0.22 : 1.5) * strike,
+      0.27 * step,
+      (sentinel ? 0.9 : 0.1) * strike - 0.36 * wind
+    )
+    shield.rotation.set(0.24 * wind - 0.82 * strike, -0.61 * hit - 0.2 * strike, 0.34 * hit)
+    shield.position.z = kind === 'guard' && charge ? 0.55 * strike : 0
+  } else {
+    g.getObjectByName('Light')!.scale.setScalar(1 + sway - 0.81 * wind + 0.95 * strike - 0.76 * hit)
+    lance.rotation.z = wind + strike + sway
+    shield.rotation.z = -lance.rotation.z
+  }
 }
