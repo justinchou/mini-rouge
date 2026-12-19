@@ -1,0 +1,27 @@
+.combat-value {
+  position: absolute;
+  inset: 0 auto auto 0;
+  color: #fff8e5;
+  text-shadow:
+    0 2px 2px #280e10,
+    0 0 6px #321211,
+    0 0 18px #ee733e;
+  font: 700 clamp(17px, 2.17vw, 32px) var(--serif);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  z-index: 6;
+  pointer-events: none;
+}
+.combat-value.heal,
+.combat-value.item,
+.combat-value.guard {
+  color: #acffd9;
+  text-shadow:
+    0 2px 2px #07211a,
+    0 0 6px #074136,
+    0 0 14px #12ab7b;
+}
+.combat-value.shield,
+.combat-value.rescue {
+  color: #ffe398;
+}

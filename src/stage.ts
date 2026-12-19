@@ -10,15 +10,18 @@ import {
   type MapId,
   type BattleEvent
 } from '../shared/game'
+import { pointName, recruit } from '../shared/roles'
+import { battleOrder, frontCount } from '../shared/formation'
+import type { Role } from '../shared/game'
 import { distance, pathTo, PartyTrail } from './path'
 import { icon, actionIcon } from './ui'
-import { sound, music } from './music'
+import { music } from './music'
+import { BattlePlayback } from './battle-playback'
 
 type Mode = 'title' | 'explore' | 'battle' | 'rescue' | 'ending'
 type Point = Pos & { id: string }
 const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 const spot = (p: Pos, y = 0) => v(p.x, y, p.z)
-const clamp = T.MathUtils.clamp
 const frame = new T.Raycaster()
 const ground = new T.Plane(v(0, 1, 0), 0)
 const markerMesh = (r: number, color: number) => {
@@ -31,7 +34,6 @@ const markerMesh = (r: number, color: number) => {
   o.visible = false
   return o
 }
-const nap = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 export class Stage {
   readonly renderer = new T.WebGLRenderer({
@@ -44,8 +46,8 @@ export class Stage {
   private pawns = new Map<string, Pawn>()
   private map?: MapId
   private state?: GameState
+  private previewing = false
   private mode: Mode = 'title'
-  private index = 0
   private aim = v()
   private time = 0
   private last = 0
@@ -57,8 +59,7 @@ export class Stage {
   onTravel = (stopped: boolean) => {}
   private glow = markerMesh(0.76, 0x68ffef)
   private goal = markerMesh(0.34, 0xffda73)
-  private focus?: { where: T.Vector3; pos: T.Vector3 }
-  private cancelMotion = 0
+  private playback?: BattlePlayback
   input = { x: 0, z: 0 }
   canMove = false
   paused = false
@@ -96,11 +97,10 @@ export class Stage {
     return actor
   }
   private prepare(map: MapId, mode: Mode) {
-    this.cancelMotion++
+    this.skip()
     const overlay = document.getElementById('motion')!
     overlay.className = ''
     overlay.textContent = ''
-    this.focus = undefined
     this.glow.removeFromParent()
     this.goal.removeFromParent()
     this.glow.visible = this.goal.visible = false
@@ -112,10 +112,14 @@ export class Stage {
     this.w?.dispose()
     this.map = map
     this.mode = mode
-    this.index++
-    this.w = createWorld(map, mode === 'rescue' ? 'battle' : mode)
+    this.previewing = false
+    this.w = createWorld(
+      map,
+      mode === 'rescue' ? 'battle' : mode,
+      mode === 'explore' ? this.state?.room : undefined
+    )
     this.w.scene.add(this.glow, this.goal)
-    music(mode)
+    music(mode, this.state)
     this.nearest = ''
   }
   title() {
@@ -125,6 +129,14 @@ export class Stage {
     const hero = this.add('hero', 'hero', p, Math.PI + 0.23)
     this.cameraFrame(1)
     return hero.ready
+  }
+  preview(role: Role) {
+    if (this.mode !== 'title') this.prepare('village', 'title')
+    this.previewing = true
+    const pawn = this.add('hero', role, this.w.spawn, Math.PI + 0.23)
+    pawn.position.copy(spot(this.w.spawn))
+    pawn.rotation.y = -0.38
+    this.cameraFrame(1)
   }
   show(s: GameState, force = false) {
     this.movedAt = 0
@@ -136,13 +148,19 @@ export class Stage {
           ? 'ending'
           : 'explore'
     const change =
-      force || !this.w || mode !== this.mode || this.map !== s.map || s.plays !== this.state?.plays
+      force ||
+      !this.w ||
+      mode !== this.mode ||
+      this.map !== s.map ||
+      s.room !== this.state?.room ||
+      s.plays !== this.state?.plays
     this.state = s
     if (change) this.prepare(s.map, mode)
+    else music(mode, s)
     if (mode === 'battle') this.battle(s)
     else if (mode === 'rescue') {
       const step = s.panel!.step
-      const hero = this.add('hero', 'hero', { x: -1.56, z: 0.24 }, 1.28)
+      const hero = this.add(s.party[0].id, s.party[0].id, { x: -1.56, z: 0.24 }, 1.28)
       const baby = this.add('baby', 'dragon', { x: 0.62, z: 0.18 }, -1.16)
       const bell = this.add('bell', 'dragon', { x: -0.65, z: -1.23 }, -0.3)
       bell.bellOnly = true
@@ -159,23 +177,24 @@ export class Stage {
         hero.rotation.y = 2.14
       }
     } else if (mode === 'ending') {
-      this.add('hero', 'hero', this.w.spawn, Math.PI + 0.26)
+      this.add(s.party[0].id, s.party[0].id, this.w.spawn, Math.PI + 0.26)
     } else this.explore(s)
     if (change) this.cameraFrame(1)
   }
   get position(): Pos {
-    const p = this.pawns.get('hero')?.position || this.w.spawn
+    const p = this.pawns.get(this.state?.party[0].id ?? 'hero')?.position || this.w.spawn
     return { x: +p.x.toFixed(2), z: +p.z.toFixed(2) }
   }
   get points() {
     return this.w.points
   }
   private explore(s: GameState) {
+    this.w.syncRoom?.(s)
     if (s.map === 'forest') this.w.setPointState('bridge', s.flags.bridge ? 'done' : 'inactive')
     if (s.map === 'tower') this.w.setPointState('star', s.flags.star ? 'done' : 'inactive')
     const entry = this.w.entries?.[s.entry] ?? this.w.spawn
     const spawn = s.position && this.w.canWalk(s.position.x, s.position.z) ? s.position : entry
-    if (!this.pawns.has('hero')) this.trail.start(spawn, this.w.canWalk)
+    if (!this.pawns.has(s.party[0].id)) this.trail.start(spawn, this.w.canWalk)
     s.party.forEach((a, i) => {
       this.add(a.id, a.id, i ? this.trail.behind(i) : spawn, Math.PI, 0.91)
     })
@@ -197,7 +216,11 @@ export class Stage {
       const highlighted = current.includes(id)
       const npc = landmark.kind === 'npc' || landmark.kind === 'shop'
       if (npc || landmark.kind === 'enemy') {
-        const key = npc ? (id === 'net' ? 'ranger' : id) : landmark.monster!
+        const key = npc
+          ? id === 'net' || id === 'mage' || id === 'healer'
+            ? recruit(s, id)
+            : id
+          : landmark.monster!
         const obj = this.add('poi:' + id, key, point, 0, 0.93)
         obj.rotation.y = Math.atan2(this.position.x - point.x, this.position.z - point.z)
       }
@@ -205,29 +228,41 @@ export class Stage {
       const el = document.createElement('button')
       el.type = 'button'
       el.dataset.point = id
-      el.ariaLabel = landmark.name
+      el.ariaLabel = pointName(s, id)
       el.className = 'marker ' + (highlighted ? 'quest' : landmark.kind)
-      el.innerHTML = `<i>${highlighted ? '!' : icon(actionIcon(id), 15)}</i><span>${landmark.name}</span>`
+      el.innerHTML = `<i>${highlighted ? '!' : icon(actionIcon(id), 15)}</i><span>${pointName(s, id)}</span>`
       this.labels.append(el)
       this.marks.push({
         el,
         point,
-        height: id === 'dragon' ? 3.2 : npc ? 2.16 : landmark.kind === 'enemy' ? 1.94 : 1.4
+        height:
+          s.room && landmark.kind === 'exit'
+            ? 0.03
+            : s.room && !npc
+              ? 2.65
+              : id === 'dragon'
+                ? 3.2
+                : npc
+                  ? 2.16
+                  : landmark.kind === 'enemy'
+                    ? 1.94
+                    : 1.4
       })
     }
     if (s.panel) this.cancel()
   }
   private battle(s: GameState) {
     const b = s.battle!
-    const slots = [
-      [-2.32, 0.65],
-      [-3.94, 1.45],
-      [-3.75, -0.54],
-      [-2.68, -1.72]
-    ]
-    s.party.forEach((a, i) => {
-      const [x, z] = slots[i]
-      const actor = this.add(a.id, a.id, { x, z }, Math.PI / 2 + Math.atan2(z, -x + 2))
+    const front = frontCount(s.party.length)
+    battleOrder(s).forEach((a, i) => {
+      const close = i < front
+      const rowCount = close ? front : s.party.length - front
+      const x = close ? -2.18 : -3.95
+      const z = rowCount === 1 ? (close ? -0.25 : 0.6) : (i % front ? -1.43 : 0.68) + (close ? 0 : 0.62)
+      const yaw = Math.PI / 2 + Math.atan2(z, -x + 2)
+      const actor = this.add(a.id, a.id, { x, z }, yaw)
+      actor.position.set(x, 0, z)
+      actor.rotation.y = yaw
       actor.down = !a.hp
     })
     b.enemies.forEach((e, i) => {
@@ -241,6 +276,7 @@ export class Stage {
         e.kind === 'dragon' ? 1.15 : 1.18
       )
       a.visible = e.hp > 0
+      a.charging = e.charge
       if (e.kind === 'dragon') {
         a.rope = b.rope > 0
         a.lock = b.lock > 0
@@ -297,7 +333,7 @@ export class Stage {
     }
   }
   private move(dt: number) {
-    const hero = this.pawns.get('hero')!
+    const hero = this.pawns.get(this.state?.party[0].id ?? 'hero')!
     const where = hero.position
     let { x, z } = this.input
     if (x || z) {
@@ -372,7 +408,15 @@ export class Stage {
       aim = v(),
       fov = 42
     const width = cam.aspect
-    if (this.mode === 'title' || this.mode === 'ending') {
+    if (this.previewing) {
+      const portrait = width <= 1
+      const p = spot(this.w.spawn, 1.08)
+      const distance = portrait ? 7.6 : 4.65
+      const offset = portrait ? v(0, -1.3, 0) : v(-0.17 * width * distance, 0, 0)
+      aim = p.clone().add(offset)
+      position = aim.clone().add(v(0, 1.05, distance))
+      fov = 39
+    } else if (this.mode === 'title' || this.mode === 'ending') {
       const plan = this.w.titleCamera
       aim = plan?.target.clone() ?? spot(this.w.spawn, 1.35).add(v(0, 0, -5))
       position = plan?.position.clone() ?? spot(this.w.spawn, 2.6).add(v(0, 0, 4.9))
@@ -394,12 +438,13 @@ export class Stage {
       fov = 39
       position = v(1.25, 4.82 * dist, 10.52 * dist)
       aim = v(-0.36, 0.12, 0.2)
-      if (this.focus) {
-        position = this.focus.pos
-        aim = this.focus.where
-      }
+      this.playback?.camera(position, aim, width)
+    } else if (this.state?.room) {
+      aim = v(0, 0.85, 0)
+      position = v(0, 8.65, 9.7).multiplyScalar(Math.max(1, Math.min(1.65, 1.25 / width)))
+      fov = 46
     } else {
-      const hero = this.pawns.get('hero')!
+      const hero = this.pawns.get(this.state?.party[0].id ?? 'hero')!
       aim = hero.position.clone()
       const p = this.state?.panel
       const subject =
@@ -453,101 +498,29 @@ export class Stage {
     this.time += dt
     if (this.mode === 'explore' && this.canMove) this.move(dt)
     this.w.update(dt, this.time)
+    this.playback?.update(dt)
     for (const pawn of this.pawns.values()) pawn.tick(dt, this.time)
-    this.cameraFrame(1 - Math.exp(-dt * (this.focus ? 10 : 7)))
+    this.cameraFrame(1 - Math.exp(-dt * (this.playback ? 18 : 7)))
+    this.playback?.project(this.camera)
     this.placeMarkers()
     this.renderer.render(this.w.scene, this.camera)
   }
   skip() {
-    this.cancelMotion++
+    if (!this.playback) return
+    this.playback.finish(true)
+    this.playback = undefined
+    this.cameraFrame(1)
   }
   async perform(events: BattleEvent[], speed: number) {
-    const token = ++this.cancelMotion,
-      instance = this.index
-    const overlay = document.getElementById('motion')!
-    const fx = (actor: Pawn, target: Pawn, e: BattleEvent) => {
-      const heal = ['heal', 'guard', 'item'].includes(e.kind)
-      const color = heal ? 0x6cfec1 : e.kind === 'magic' ? 0xb5a2ff : 0xffd170
-      const burst = new T.Group()
-      const mat = new T.MeshBasicMaterial({
-        color,
-        transparent: true,
-        depthWrite: false,
-        blending: T.AdditiveBlending
-      })
-      const gem = new T.OctahedronGeometry(0.092)
-      for (let i = 0; i < 16; i++) {
-        const spark = new T.Mesh(gem, mat)
-        const theta = i * 2.4
-        spark.position.set(Math.cos(theta), Math.sin(theta) * 0.82, 0.48 * Math.sin(i * 4))
-        spark.scale.y = 1.9
-        spark.rotation.z = theta - Math.PI / 2
-        burst.add(spark)
-      }
-      const old = actor.position.clone(),
-        end = target.position.clone()
-      const pulse = e.kind === 'attack' || e.kind === 'rescue'
-      const delta = end.clone().sub(old)
-      if (pulse) delta.multiplyScalar(Math.max(0, 1 - 1.85 / delta.length()))
-      else delta.set(0, 0, 0)
-      const origin = target.position.clone().add(v(0, target.variant === 'dragon' ? 1.6 : 1, 0))
-      burst.position.copy(origin)
-      this.w.scene.add(burst)
-      const duration = (['attack', 'guard', 'hit'].includes(e.skill) ? 710 : 1020) / speed
-      const start = this.time
-      let hit = false
-      return new Promise<void>((done) => {
-        const tick = () => {
-          const t = clamp(((this.time - start) * 1000) / duration, 0, 1)
-          if (t >= 1 || token !== this.cancelMotion) {
-            actor.position.copy(old)
-            burst.removeFromParent()
-            mat.dispose()
-            gem.dispose()
-            done()
-            return
-          }
-          const k = Math.sin(Math.PI * t)
-          actor.position.copy(old).addScaledVector(delta, k * k)
-          actor.position.y += pulse ? 0.28 * k : 0
-          if (!hit && t > 0.34) {
-            hit = true
-            sound(e.kind)
-            actor.play('Attack')
-          }
-          burst.visible = t > 0.35
-          burst.scale.setScalar(0.012 + Math.max(0, t - 0.35) * 2.65)
-          mat.opacity = Math.min(1, (1 - t) * 3)
-          requestAnimationFrame(tick)
-        }
-        tick()
-      })
-    }
-    for (const e of events) {
-      if (token !== this.cancelMotion) break
-      const actor = this.pawns.get(e.actor)
-      const target = this.pawns.get(e.target) || this.pawns.get(this.state?.battle?.enemies[0].id ?? '')
-      if (!actor || !target) continue
-      this.select(e.actor)
-      const center = target.position
-        .clone()
-        .lerp(actor.position, 0.32)
-        .add(v(0, 1, 0))
-      if (e.skill === 'charge' || e.kind === 'rescue')
-        this.focus = { where: v(2.3, 1, 0), pos: v(-6.85, 2.96, 1.2) }
-      else if (!['attack', 'hit', 'guard'].includes(e.skill)) {
-        this.focus = { where: center, pos: center.clone().add(v(-2, 2.2, 6.2)) }
-      } else this.focus = undefined
-      overlay.textContent = e.text
-      overlay.className = 'active ' + e.kind
-      await fx(actor, target, e)
-    }
-    if (instance === this.index) {
-      this.focus = undefined
-      overlay.textContent = ''
-      overlay.className = ''
-      if (token === this.cancelMotion) this.cameraFrame(1)
-      else await nap(320)
+    if (!this.state?.battle || !events.length) return
+    this.skip()
+    this.select('')
+    const playback = new BattlePlayback(this.w.scene, this.pawns, this.state, events, speed)
+    this.playback = playback
+    await playback.done
+    if (this.playback === playback) {
+      this.playback = undefined
+      this.cameraFrame(1)
     }
   }
 }

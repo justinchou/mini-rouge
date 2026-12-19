@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { createEnemy } from './world'
+import { createEnemy, poseCreature } from './world/creatures'
 
 const loader = new GLTFLoader()
 const cache = new Map<string, Promise<GLTF>>()
@@ -35,6 +35,9 @@ export class Pawn extends T.Group {
   private clips: Record<string, T.AnimationAction> = {}
   private playing?: T.AnimationAction
   private disposed = false
+  private creature?: T.Group
+  private posing = false
+  charging = false
   walking = false
   down = false
   rope = true
@@ -64,7 +67,8 @@ export class Pawn extends T.Group {
         this.gear()
       })
     } else {
-      this.body.add(createEnemy(variant))
+      this.creature = createEnemy(variant)
+      this.body.add(this.creature)
       this.ready = Promise.resolve()
     }
   }
@@ -84,29 +88,60 @@ export class Pawn extends T.Group {
       if (n.name.startsWith('Bell')) n.visible = !this.freed
     })
   }
-  play(key: string) {
+  // GLTFLoader 会去除骨骼名字里的点号。偏移量在对应关节的局部坐标系里。
+  anchor(joint: string, x = 0, y = 0, z = 0) {
+    const part = this.body.getObjectByName(joint)
+    return (part ?? this).localToWorld(new T.Vector3(x, y, z))
+  }
+  private play(key: string) {
     const action = this.clips[key]
-    if (!action || (action === this.playing && key !== 'Attack')) return
-    this.playing?.fadeOut(0.16)
+    if (!action || (action === this.playing && !action.paused)) return
+    this.playing?.fadeOut(0.12)
     this.playing = action
-    action.reset().fadeIn(0.13)
-    if (key === 'Walk') action.timeScale = 2.25
-    if (key === 'Attack') {
-      action.setLoop(T.LoopOnce, 1)
-      action.timeScale = 1.4
+    action
+      .reset()
+      .fadeIn(0.12)
+      .setEffectiveTimeScale(key === 'Walk' ? 2.25 : 1)
+      .play()
+  }
+  // 每帧按绝对进度采样，不依赖 mixer 的壁钟，倍速时姿势、音效、命中不漂移。
+  pose(key: string, phase: number) {
+    if (this.creature) {
+      this.posing = true
+      poseCreature(this.creature, this.variant, key, phase, 0)
+    } else if (this.mixer) {
+      const action = this.clips[key]
+      if (!action) return
+      this.posing = true
+      if (this.playing !== action) {
+        this.mixer.stopAllAction()
+        this.playing = action
+        action.reset().setEffectiveWeight(1).play()
+        action.paused = true
+      }
+      action.time = T.MathUtils.clamp(phase, 0, 0.9999) * action.getClip().duration
+      this.mixer.update(0)
     }
-    action.play()
+  }
+  releasePose() {
+    this.posing = false
+    this.mixer?.stopAllAction()
+    this.playing = undefined
   }
   tick(dt: number, t: number) {
-    if (!this.visible) return
-    if (this.bellOnly) return
-    if (this.mixer) {
-      if (this.playing !== this.clips.Attack || !this.playing?.isRunning())
-        this.play(this.walking ? 'Walk' : 'Idle')
-      this.mixer.update(dt)
-    } else {
-      this.body.scale.y = 1 + 0.021 * Math.sin(t * 3 + this.id)
-      this.body.rotation.y = 0.045 * Math.sin(t * 1.4 + this.id)
+    if (!this.visible || this.bellOnly) return
+    if (!this.posing) {
+      if (this.creature) {
+        poseCreature(this.creature, this.variant, this.charging ? 'Ready' : 'Idle', 0, t)
+      } else if (this.mixer) {
+        if (this.charging && this.clips.Ready) {
+          this.pose('Ready', 0.52 + 0.13 * Math.sin(t * 5))
+          this.posing = false
+        } else {
+          this.play(this.walking ? 'Walk' : 'Idle')
+          this.mixer.update(dt)
+        }
+      }
     }
     this.body.rotation.z = T.MathUtils.damp(this.body.rotation.z, this.down ? 1.22 : 0, 12, dt)
   }
