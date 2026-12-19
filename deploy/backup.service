@@ -1,0 +1,16 @@
+[Unit]
+Description=Back up mini-rouge MySQL to Cloud Storage
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/mini-rouge
+ExecStart=/bin/bash deploy/backup.sh
+PrivateTmp=true
+TimeoutStartSec=30min
+Restart=on-failure
+RestartSec=5min
