@@ -28,6 +28,8 @@ export type Field = {
   stakes?: number[]
   shadeUsed?: boolean
   forked?: boolean
+  last?: Role
+  stage?: number
 }
 
 export function orderFor(s: GameState, moves: Move[], role: Role) {
@@ -87,6 +89,17 @@ export function planHint(s: GameState, moves: Move[]) {
 }
 
 type Options = [string, string][]
+export const snowFlags: Options = [
+  ['short', '短三角旗'],
+  ['double', '双尾方旗'],
+  ['long', '长窄旗']
+]
+export const relaySteps: Options = [
+  ['tail', '固定索尾'],
+  ['loop', '送上软环'],
+  ['reel', '请青禾收绳'],
+  ['pass', '交给值守人']
+]
 export const stakes: Options = [
   ['west', '西背'],
   ['north', '北角'],
@@ -125,6 +138,50 @@ export function extraSkills(s: GameState, role: Role): Skill[] {
   }
 
   switch (f.id) {
+    case 'capitalLock':
+      if (f.progress < f.goal) add('drain', '开左闸', '把水放入空蓄池，每轮最多排一格。')
+      else add('tow', '请渡工拖艇', '水位保持在零，才能拖上干阶。')
+      if (f.threat === '反压') {
+        add('upper', '扳上阀', '与下阀一起扳动，解除反压。')
+        add('lower', '扳下阀', '与上阀一起扳动，解除反压。')
+        if (s.flags.capitalPressure) add('borrow', '借压', '低孔水流能顶开上阀，一人解除反压。')
+      }
+      if (f.threat === '回灌') add('plug', '塞右管', '挡住回灌，避免水位回升和撞船。')
+      break
+    case 'capitalEcho':
+      if (!f.seen) add('inspect', '看齿模', '看清手印的凹槽，下一轮可摘带。')
+      else if (f.progress === 0) {
+        if (!f.forked) {
+          add('prop', '撑杆', '撑起上传动杆，另一人同轮摘下共带。')
+          combo('steady', '与游侠合力撑杆、摘带。')
+          if (s.party.filter((p) => p.hp).length === 1)
+            add('slot', '卡入石槽', '撑杆留在槽内，下轮可独自摘带。')
+        }
+        add('detach', '摘共带', f.forked ? '撑杆已卡牢，可以摘带。' : '同伴撑杆时摘下共带。')
+      } else if (f.progress === 1) add('lockAxis', '锁下轴', '阻断抢印和重新张紧。')
+      else if (f.progress === 2) add('crank', '手摇上轴', '送出空白片，下轮看回片。')
+      else {
+        add('wait', '让纸再走一格', '等一枚亲手压上的印子。')
+        add('fake', '替他盖好', '用旧印模补满纸上留下的窄坑。')
+      }
+      if (f.threat === '抢印') add('mold', '压模', '阻止下轴抢印废片。')
+      if (f.threat === '重新张紧') add('relax', '松张轮', '阻止机器把刚刚摘下的共带重新挂回。')
+      break
+    case 'outpostLamp':
+      if (f.progress < f.goal)
+        add('flag', '换手接灯', '选择适合这岗高度的旗，不能连续两岗由同一人接灯。', snowFlags)
+      else add('badge', '递交班牌', '请另一名队员护灯，亲手把牌交还给阿榆。')
+      if (f.threat === '风') add('block', '背风挡灯', '挡住风口的横风。')
+      if (f.threat === '雪') add('shovel', '扫轨', '扫掉滑轨上的积雪。')
+      if (f.threat === '结冰') add('warm', '暖扣', '融开冰锁。')
+      break
+    case 'relayGroveBattle': {
+      const [step, name] = relaySteps[f.stage!]
+      add(step, name, '每一轮只能交接一步，先保护正在移动的软环。')
+      if (f.threat === '割缆') add('pad', '垫木护缆', '把木垫塞到绳下。')
+      if (f.threat === '摆钩') add('deflect', '挡钩', '挡住摆钩，护住前排和软环。')
+      break
+    }
     case 'harborCrab':
       if (f.threat === '卷帆') add('cutSail', '打断卷帆', '用短桨挑开缆绳，让下次绷索落空。')
       else if (!f.interrupted) add('slacken', '放绳', '松开缆盘，救下被拉住的队员。')

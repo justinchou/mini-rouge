@@ -2,20 +2,38 @@ import type { GameState } from '../../shared/game'
 import { Scene, type Round } from './round'
 import { forecastRidge, resolveRidge } from './ridge'
 import { forecastRegion, resolveRegion } from './regions'
+import { forecastCapital, resolveCapital } from './capital'
+import { forecastStory, resolveStory } from './story'
 
 export function forecastEncounter(s: GameState) {
   const r = new Scene(s)
   if (r.f.id.startsWith('ridge')) return forecastRidge(r)
+  if (r.f.id.startsWith('capital')) return forecastCapital(r)
+  if (r.f.id === 'relayGroveBattle' || r.f.id === 'outpostLamp') return forecastStory(r)
   forecastRegion(r)
 }
 
 export function resolveEncounter(r: Round) {
   if (r.f.id.startsWith('ridge')) return resolveRidge(r)
+  if (r.f.id.startsWith('capital')) return resolveCapital(r)
+  if (r.f.id === 'relayGroveBattle' || r.f.id === 'outpostLamp') return resolveStory(r)
   return resolveRegion(r)
 }
 
 export function resultText(id: string, won: boolean) {
   switch (id) {
+    case 'capitalLock':
+      return won ? '小艇拖上了干阶，最小的那双脚印还在滴水。' : '渡工拉回小艇。反压时先解阀，回灌时要塞右管。'
+    case 'capitalEcho':
+      return won
+        ? '纸上多了个松子坑。孩子亲手补上了手印。'
+        : '闻砚切回练习槽。摘带后尽快锁下轴，手摇发片，再等回信。'
+    case 'outpostLamp':
+      return won
+        ? '阿榆接过交班牌，低头看了看空出来的另一只手。'
+        : '阿榆护住火种。三岗的旗高不同，接灯还得换手。'
+    case 'relayGroveBattle':
+      return won ? '对面的手指合拢了。青禾松开绳，铃还在响。' : '青禾收回软环。割缆时垫木，摆钩时挡钩。'
     case 'harborCrab':
       return won ? '折帆蟹退出一件旧衣裳，铜引线露出来了。' : '卷帆时先打断，绷索时还能放绳。'
     case 'harborTow':

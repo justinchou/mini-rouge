@@ -273,7 +273,8 @@ export function turn(s: GameState, moves: Move[]) {
     }
   }
   const strike = (e: Enemy, skill: string, victims?: Actor[]) => {
-    if (e.hp <= 0) return
+    // 共带是攻击的目标。只要还挂在上轴，机构仍会扫动。
+    if (e.hp <= 0 && e.kind !== 'driveBelt') return
     const power = fights[b.id].pack[b.enemies.indexOf(e)][4]
     if (!power) return
     const attack = (victim: Actor) => {
