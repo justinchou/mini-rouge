@@ -15,11 +15,24 @@ import { grove } from './lands/grove'
 import { salt } from './lands/salt'
 import { capital } from './lands/capital'
 import { summit } from './lands/summit'
+import { outpost } from './lands/outpost'
+import { postroad } from './lands/postroad'
+import { seabed } from './lands/seabed'
 import { breakfast } from './breakfast'
 
 export { createEnemy } from './creatures'
 type FirstMap = Exclude<MapId, LandId>
-const landscapes: Partial<Record<LandId, Landscape>> = { ridge, harbor, grove, salt, capital, summit }
+const landscapes: Record<LandId, Landscape> = {
+  ridge,
+  harbor,
+  grove,
+  salt,
+  capital,
+  summit,
+  outpost,
+  postroad,
+  seabed
+}
 
 export type World = Terrain & {
   scene: T.Scene
@@ -183,9 +196,7 @@ export function createWorld(
     title(g)
     terrain = { spawn: { x: 1.79, z: 0.72 }, entries: {}, canWalk: () => false }
   } else if (isLand(map)) {
-    const build = landscapes[map]
-    if (!build) throw new Error('尚未登记场景 ' + map)
-    terrain = build(g, mode, initial)
+    terrain = landscapes[map](g, mode, initial)
   } else {
     for (const [id, [x, z]] of Object.entries(locations[map])) points.push({ id, x, z })
     const entries = entrances[map]
