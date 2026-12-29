@@ -1,7 +1,7 @@
 FROM node:22-alpine AS dependencies
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund --fetch-retries=1 --registry=https://registry.npmmirror.com || \
+RUN timeout -k 5 90 npm ci --no-audit --no-fund --fetch-retries=1 --registry=https://registry.npmmirror.com || \
     npm ci --no-audit --no-fund --replace-registry-host=always --registry=https://registry.npmjs.org
 
 FROM dependencies AS build
