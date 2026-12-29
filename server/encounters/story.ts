@@ -42,6 +42,8 @@ export function resolveStory(r: Round) {
     enemies: [e]
   } = r
   if (f.id === 'relayGroveBattle') {
+    if (phase === '割缆' && r.action('pad')) r.blocked('slice')
+    if (phase === '摆钩' && e.hp && r.action('deflect')) r.blocked('hook')
     if (phase === '割缆' && !r.action('pad')) r.miss('slice', '没垫木，刀口蹭伤铃索。漏拦')
     else if (phase === '摆钩' && e.hp && !r.action('deflect')) {
       r.strike(e, 'hook')
@@ -60,6 +62,8 @@ export function resolveStory(r: Round) {
   if (phase === '风' && !r.action('block')) r.miss('wind', '风压低了灯焰。灯损')
   else if (phase === '雪' && !r.action('shovel')) r.miss('snow', '积雪压住滑轨。灯损')
   else {
+    if (phase === '风') r.blocked('wind')
+    if (phase === '雪') r.blocked('snow')
     if (phase === '结冰' && e.hp) {
       if (s.flags.outpostBrick && !f.used) {
         f.used = true
@@ -67,7 +71,7 @@ export function resolveStory(r: Round) {
       } else if (!r.action('warm')) {
         r.miss('ice', '交班锁冻住了。灯损')
         return false
-      }
+      } else r.blocked('ice')
     }
     if (r.action('badge')) return true
     if (!flag) r.miss('flag', f.progress === f.goal ? '没人递牌。灯损' : '没人接灯。灯损')

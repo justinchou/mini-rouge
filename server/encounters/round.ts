@@ -65,9 +65,15 @@ export class Round extends Scene {
   hit(e: Enemy) {
     return this.events.some((ev) => ev.target === e.id && ev.hp < 0)
   }
-  note(skill: string, text: string, e = this.enemies[0]) {
+  note(skill: string, text: string, e = this.enemies[0], guarded = false) {
     this.f.note += (this.f.note ? '　' : '') + text
-    this.events.push({ actor: e.id, target: e.id, kind: 'miss', skill, hp: 0, mp: 0, text })
+    // 同一记攻击或操作的后果随原动作播放，不能把命中与判定各演一遍。
+    const result = this.events.find((ev) => ev.skill === skill)
+    if (result) result.text += '　' + text
+    else this.events.push({ actor: e.id, target: e.id, kind: 'miss', skill, hp: 0, mp: 0, text, guarded })
+  }
+  blocked(skill: string, e = this.enemies[0]) {
+    this.note(skill, this.phase + '被挡住了。', e, true)
   }
   miss(skill: string, text: string, e = this.enemies[0]) {
     this.f.misses++

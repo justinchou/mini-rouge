@@ -326,8 +326,14 @@ export function turn(s: GameState, moves: Move[]) {
     )
   else for (const e of b.enemies) strike(e, e.charge ? 'charge' : 'hit')
   const f = b.field
-  b.defeated = !s.party.some((p) => p.hp > 0) || !!(f?.limit && f.misses >= f.limit)
-  if (b.defeated && f) b.hint = (f.note ? f.note + ' ' : '') + resultText(b.id, false)
+  const survivors = s.party.filter((p) => p.hp > 0)
+  const noRelief =
+    f?.id === 'summitWatch' && survivors.length === 1 && !s.items.herb && survivors[0].id !== 'healer' && !won
+  b.defeated = !survivors.length || noRelief || !!(f?.limit && f.misses >= f.limit)
+  if (b.defeated && f)
+    b.hint = noRelief
+      ? '只剩一人，无法换手接印。先到营火整备。'
+      : (f.note ? f.note + ' ' : '') + resultText(b.id, false)
   if (won && !b.defeated) {
     victory(s)
     return events

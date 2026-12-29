@@ -71,9 +71,12 @@ export function resolveRidge(r: Round) {
         return true
       }
       if (r.action('press') && ++f.progress === f.goal) return true
-      if (enemies[index].hp && f.progress && !r.action('lever')) {
-        f.progress--
-        r.note('pry', '拨杆翘起，一块板被拔走了。', enemies[index])
+      if (enemies[index].hp) {
+        if (r.action('lever')) r.blocked('pry', enemies[index])
+        else if (f.progress) {
+          f.progress--
+          r.note('pry', '拨杆翘起，一块板被拔走了。', enemies[index])
+        } else r.note('pry', '拨杆翘起，没有够到桥板。', enemies[index])
       }
       r.strike(enemies[1 - index], 'ram')
       return false
@@ -83,13 +86,16 @@ export function resolveRidge(r: Round) {
       if (r.action('observe')) f.seen = true
       const active = lead.hp && !f.ally
       if (active && phase === '挥杆') r.strike(lead, 'swing')
-      let blocked = (phase === '横风' || (!!active && phase === '收桥')) && !r.action('clamp', 'steady')
+      const hazard = phase === '横风' || (!!active && phase === '收桥')
+      let blocked = hazard && !r.action('clamp', 'steady')
       if (blocked && s.flags.ridgeRatchet && !f.used) {
         f.used = true
         blocked = false
         r.note('ratchet', '棘爪弹起！自动卡住了绞盘。')
       }
-      if (blocked) r.miss(phase === '横风' ? 'gust' : 'retract', phase + '拦住车轮，牵引保留。车损')
+      const hit = phase === '横风' ? 'gust' : 'retract'
+      if (hazard && !blocked) r.blocked(hit)
+      if (blocked) r.miss(hit, phase + '拦住车轮，牵引保留。车损')
       else if (f.pull === max && s.party.some((a) => a.hp)) {
         f.pull = 0
         r.note('advance', '阿谷摇旗，邮车驶到' + spans[f.progress++] + '！')

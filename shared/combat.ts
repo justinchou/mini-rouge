@@ -225,7 +225,10 @@ export function extraSkills(s: GameState, role: Role): Skill[] {
           combo('steady', '与游侠一同送料和绷缆。', materials.slice(f.progress))
         }
       } else if (f.id === 'summitTide') {
-        if (f.missed) break
+        if (f.missed) {
+          add('nextTide', '守候下一潮', '本轮整备后直接等到下一潮第一格。')
+          break
+        }
         const tide = tideAt(b.round)
         if (tide === 1) add('ask', '发问', '向另一端的两个信号窗发问。')
         if (tide === 2) {

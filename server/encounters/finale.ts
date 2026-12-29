@@ -36,7 +36,7 @@ export function forecastFinale(r: Scene) {
               ? '答下岗放行。'
               : '报上岗，下班再答。'
       const status = `轮值 ${f.progress}/${f.goal} · 上次 ${last} · 撤离 ${f.batches}/2 · 失守 ${f.misses}/${f.limit}`
-      r.mark(e, phase, '守印台')
+      r.mark(e, ready ? '等候交班' : phase, '守印台')
       const hint = ready ? step : '换人接印。' + step + '下轮' + threat(r, b.round + 1) + '。'
       r.describe(status, hint, ready ? '交班' : phase)
       break
@@ -56,9 +56,9 @@ export function forecastFinale(r: Scene) {
       const status = `潮位 ${tide}/6 · 过闸 ${f.progress}/${f.goal} · 漏窗 ${f.misses}/${f.limit}`
       const signal = group.map((x) => x.name + x.signal).join('、')
       const hint = f.missed
-        ? '安全闩已落下，队伍在候潮台集合。等下一潮第一格再发问。'
+        ? '安全闩已落下。可在候潮台整备，或派一人守候下一潮。'
         : tideSteps[tide - 1] + '。约定迟一格，第二个动作要改变。' + signal
-      r.mark(e, phase, '潮闸')
+      r.mark(e, f.missed ? '退潮' : phase, '潮闸')
       r.describe(status, hint, f.missed ? '候潮' : phase)
       break
     }
@@ -80,13 +80,17 @@ function defense(r: Round) {
   const stopped = mechanical && !r.enemies[0].hp
   if (stopped) return true
   const guarded = r.action(skill) || (skill === 'tension' && r.action('steady'))
-  if (guarded) r.note(event, r.phase + '被挡住了。')
+  if (guarded) r.blocked(event)
   return !!guarded
 }
 
 function watch(r: Round) {
   const { f, s } = r
   if (r.action('handover')) return true
+  if (f.progress === f.goal && f.batches === 2) {
+    r.note('handover', '等末班守印者交班。')
+    return false
+  }
   const seal = r.action('seal')
   const held = defense(r)
   if (!held || !seal || seal.actor === f.last) {
@@ -129,7 +133,8 @@ function road(r: Round) {
 function tide(r: Round) {
   const { f, b } = r
   const current = tideAt(b.round)
-  if (current === 6) {
+  if (current === 6 || (f.missed && r.action('nextTide'))) {
+    b.round += 6 - current
     f.missed = false
     r.note('wave', '潮水回落。两扇窗又亮起来了。')
     return false

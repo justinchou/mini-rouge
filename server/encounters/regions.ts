@@ -193,12 +193,14 @@ function harbor(r: Round) {
   }
   const end = waveEnd(phase)
   if (phase === '飞钩') r.strike(e, 'hook')
-  else if (end && !f[end] && !r.action('rail'))
-    r.miss(end === 'bow' ? 'bowWave' : 'sternWave', phase + '撞礁')
-  else if (phase === '回卷' && e.hp && !r.action('pawl')) {
+  else if (end) {
+    const wave = end === 'bow' ? 'bowWave' : 'sternWave'
+    if (!f[end] && !r.action('rail')) r.miss(wave, phase + '撞礁')
+    else r.blocked(wave)
+  } else if (phase === '回卷' && e.hp && !r.action('pawl')) {
     f.loose = false
     r.note('rewind', '横缆重新绷紧了，已系好的缆环仍在。')
-  }
+  } else if (phase === '回卷' && e.hp) r.blocked('rewind')
   return !!(r.action('dock') && f.loose)
 }
 
@@ -212,6 +214,7 @@ function grove(r: Round) {
   } = r
   const movement = r.action('haul', 'steady')
   const locked = phase === '锁轮' && wheel.hp && !r.action('cog')
+  if (phase === '锁轮' && wheel.hp && !locked) r.blocked('jam', wheel)
   if (locked) r.note('jam', '索轮咬住绳，两筐停在原处。', wheel)
   else if (movement) {
     const line = movement.target === 'high' ? 'high' : 'low'
@@ -227,12 +230,14 @@ function grove(r: Round) {
     const braced =
       r.moves.some((m) => m.skill === 'brace' && m.target === side) ||
       (movement?.skill === 'steady' && movement.target === side)
+    const sweep = high ? 'highSweep' : 'lowSweep'
     if (f[side]! < steps && !braced) {
       if (!f.chime && s.puzzle.groveBell === (high ? 1 : 2)) {
         f.chime = b.round
         r.note('chime', '肩铃响，青禾替你稳住了这筐。')
-      } else r.miss(high ? 'highSweep' : 'lowSweep', phase + '擦伤了绳')
-    }
+      } else r.miss(sweep, phase + '擦伤了绳')
+    } else if (braced) r.blocked(sweep)
+    else r.note(sweep, '摆臂扫过空索。')
   }
   if (f.progress === 2 && f.low === steps) {
     f.low = 0
@@ -264,6 +269,7 @@ function salt(r: Round) {
       f.shadeUsed = true
       r.note('sand', '老兽侧过身子，挡住了第一阵砂。')
     } else if (!r.action('shade')) r.miss('sand', '沙袭撞裂灯罩')
+    else r.blocked('sand')
   }
   if (
     poles[wind] === 1 &&

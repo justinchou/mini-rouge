@@ -53,13 +53,14 @@ function lock(r: Round) {
   } = r
   const pressure =
     phase === '反压' && e.hp && !((r.action('upper') && r.action('lower')) || r.action('borrow'))
+  if (phase === '反压' && e.hp && !pressure) r.blocked('pressure')
   if (pressure) r.note('pressure', '反压顶住了左闸，水位不降。')
   else if (r.action('drain')) f.progress++
   if (phase === '兽爪') r.strike(e, 'paw')
   if (phase === '回灌' && !r.action('plug')) {
     f.progress = Math.max(0, f.progress - 1)
     r.miss('flood', '右管回灌，船舷撞上台阶')
-  }
+  } else if (phase === '回灌') r.blocked('flood')
   return f.progress === f.goal && !!r.action('tow')
 }
 
@@ -90,12 +91,14 @@ function echo(r: Round) {
     if (r.hit(belt)) r.note('sweep', '共带打滑，上轴只停这一轮。', belt)
     else r.strike(belt, 'sweep')
   }
-  if (phase === '抢印' && lower.hp && f.progress < 2 && !r.action('mold'))
-    r.miss('stamp', '下轴抢先补满了手印。废片')
+  if (phase === '抢印' && lower.hp && f.progress < 2) {
+    if (!r.action('mold')) r.miss('stamp', '下轴抢先补满了手印。废片')
+    else r.blocked('stamp')
+  }
   if (phase === '重新张紧' && f.progress === 1 && !r.action('relax')) {
     f.progress = 0
     r.note('tighten', '张轮拉紧，共带重新挂回。', belt)
-  }
+  } else if (phase === '重新张紧' && f.progress === 1) r.blocked('tighten', belt)
   return false
 }
 
