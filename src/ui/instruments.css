@@ -76,6 +76,114 @@
   border-radius: 50%;
   box-shadow: 0 1px 2px #5f291f;
 }
+.rope-test {
+  max-width: 100%;
+  height: clamp(78px, 23vh, 126px);
+}
+.hoist {
+  display: grid;
+  width: min(100%, 31em);
+  grid-template-columns: 1fr 4em;
+  align-items: center;
+  row-gap: 0.56em;
+}
+.cable {
+  height: 3em;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: linear-gradient(#ae956c, #f5d598) center 16% / 100% 0.14em no-repeat;
+}
+.cable strong,
+.cable small {
+  margin-top: 0.65em;
+  color: var(--jade);
+}
+.lift {
+  display: inline-flex;
+  min-width: 6em;
+  gap: 0.22em;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #e8bd84;
+  background: linear-gradient(5deg, #854c33, #683a26 40%, #362329 42%);
+  border-radius: 0 0 0.9em 0.9em;
+  padding: 0.48em;
+  color: #ffeab7;
+}
+.swept .lift {
+  rotate: -8deg;
+  border-color: #ff8f61;
+}
+.swept small {
+  color: #ffbc90;
+}
+.drum {
+  grid-area: 1 / 2 / 3;
+  display: grid;
+  place-items: center;
+  font-size: 0.92em;
+  width: 4em;
+  height: 4em;
+  border-radius: 50%;
+  border: 4px dashed #dab482;
+  background: #392924;
+  box-shadow: 0 0 0 2px #b78956;
+}
+.drum.locked {
+  color: #ffceb0;
+  background: #913d35;
+}
+.wood-ears,
+.wood-ears div {
+  display: flex;
+  gap: 0.45em;
+  align-items: center;
+  height: 3.25em;
+}
+.wood-ears {
+  background: linear-gradient(#ffe5b179, #ffe5b179) center / 100% 1px no-repeat;
+}
+.wood-ears div:last-child {
+  flex-direction: row-reverse;
+}
+.wood-ears span {
+  color: var(--jade);
+}
+.wood-ears i {
+  width: 5em;
+  border-radius: 0.3em;
+  height: 0.9em;
+  background: linear-gradient(#f0d5a2, #dbb06b);
+  box-shadow: 0 2px #ab673b;
+  transform: translateY(calc(-1em * var(--shift)));
+}
+.tethers {
+  display: grid;
+  grid-template-columns: auto 12em;
+  gap: 0.35em 0.86em;
+  align-items: center;
+}
+.tethers b {
+  grid-row: span 2;
+  color: #ffdfab;
+}
+.tethers span {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+.tethers i {
+  width: 8em;
+  height: 0.8em;
+  border-bottom: 2px dashed #efc093;
+  border-radius: 50%;
+}
+.tethers.taut span:last-child i {
+  height: 0;
+  border-radius: 0;
+  border-bottom-style: solid;
+}
 .test-bench {
   --slot: 2em;
   display: grid;

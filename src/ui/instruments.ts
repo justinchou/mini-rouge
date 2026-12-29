@@ -1,6 +1,7 @@
 import type { Choice, GameState } from '../../shared/game'
 import { routes } from '../../shared/lands/ridge'
 import { esc, icon } from '../ui'
+import { groveDiagram } from './grove'
 
 export type Illustration = { art?: string; text?: string; controls?: string }
 const beats = [1, 2, 3, 4]
@@ -122,6 +123,24 @@ export function instrument(s: GameState, last: string): Illustration {
   const has = (key: string) => p.choices.some((c) => c.id === key)
   const point = p.point
   if (point === 'ridgeBell') return bellBoard(s, last)
+  if (has('gap1') && ['harborRelay', 'groveRelay', 'saltRelay'].includes(point)) {
+    const source = s.journey?.relays[0] || s.map
+    const labels =
+      source === 'grove'
+        ? ['高索', '低索', '换手', '低索']
+        : source === 'harbor'
+          ? ['开窗', '系巾', '半窗', '开窗']
+          : ['紧', '松', '紧', '空']
+    return {
+      controls: p.choices
+        .map(
+          ({ id, label }, i) =>
+            `<button class="choice beat-key" data-do="choose:${id}"><span class="raised" style="--beat:${i + 1}">${labels[i]}</span>${esc(label)}</button>`
+        )
+        .join('')
+    }
+  }
+  if (point.startsWith('grove')) return { art: groveDiagram(s, last) }
   if (point === 'ridgeBreakfast' && has('sack')) return { controls: letters(p.choices) }
   if (point === 'ridgeFork')
     return {
@@ -147,7 +166,7 @@ export function instrument(s: GameState, last: string): Illustration {
       (point === 'harborAside' && p.text.includes('左西右东')) ||
       (['harborWest', 'harborEast'].includes(point) && has('open')))
   )
-    return { art: boats(s) }
+    return { art: boats(s), text: p.text.replace(/(斜帆|直帆)朝([东西]) · ([首尾])/g, '$1$2·$3') }
   if (point === 'harborCage' && has('balance')) {
     const load = n.harborWeights || 0
     return {

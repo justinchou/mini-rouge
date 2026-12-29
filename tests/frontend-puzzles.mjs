@@ -62,7 +62,7 @@ try {
     }
     s.journey = { visited: ['ridge', 'church', 'village'], nodes: [], choices: {}, regions: [], relays: [] }
     const panel = async (next) => {
-      if (next.type === 'choose') await action('choose:' + next.id).tap({ timeout: 3500 })
+      if (next.type === 'choose') await action('choose:' + next.id).tap()
       advance(s, next)
       if (!s.panel) return
       await page.evaluate(
@@ -121,6 +121,12 @@ try {
     s.puzzle.harborWindow = 1
     await visit('harborFlag')
     await shot('boats-' + width)
+    const orphans = await page.locator('.speech').evaluate((speech) => {
+      const count = speech.innerText.split('\n').length
+      const expected = count * parseFloat(getComputedStyle(speech).lineHeight)
+      return speech.clientHeight > expected + 1
+    })
+    assert.equal(orphans, false, '帆向和首尾灯号应同一行')
     assert.equal(await page.locator('.boats [aria-label="直帆朝东，尾灯亮"]').count(), 1)
     await panel({ type: 'close' })
     await visit('harborLens')
@@ -133,6 +139,37 @@ try {
     await choose('confirmShore')
     assert.equal(s.journey.choices.harbor, 'shore')
     await panel({ type: 'next' })
+    s.map = 'grove'
+    s.flags.groveSafe = true
+    for (const point of ['groveHigh', 'groveLow']) {
+      await visit(point)
+      await choose('hang')
+      await choose('brick')
+      await choose('brick')
+      assert.equal(await page.locator('.rope-test rect').count(), 2)
+      if (point === 'groveHigh') await shot('weight-' + width)
+      await choose('brick')
+      await panel({ type: 'next' })
+    }
+    await visit('groveLoad')
+    await choose('sisters')
+    await choose('bed')
+    await panel({ type: 'next' })
+    await visit('groveRoll')
+    await choose('high')
+    assert.equal(await page.locator('.drum.locked').count(), 1)
+    await shot('gear-' + width)
+    await choose('cog')
+    await choose('low')
+    await panel({ type: 'close' })
+    assert.equal(s.flags.grovePractice, true)
+    await visit('groveRescue')
+    await choose('low')
+    await choose('high')
+    assert.equal(await page.locator('.cable:first-child .lift svg').count(), 1)
+    assert.equal(s.puzzle.groveBell, 1)
+    await shot('lift-' + width)
+    await panel({ type: 'close' })
     s.map = 'ridge'
     Object.assign(s.flags, {
       ridgeEscort: true,
@@ -169,7 +206,7 @@ try {
     )
     assert.deepEqual(pins, [])
     await page.locator('#layer').evaluate((el) => el.replaceChildren())
-    console.log(width, height, '回铃、反问、掉头、撤回、永久抉择、回访地图验证通过')
+    console.log(width, height, '回铃、反问、掉头、撤回、永久抉择、林海承重与排演、肩铃和回访地图验证通过')
   }
 } finally {
   await browser.close()
