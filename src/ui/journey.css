@@ -62,7 +62,10 @@
   padding: 1.2em 1.6em;
   border-radius: 4px;
   background: radial-gradient(ellipse at 40% 40%, #fff3cf, #e2c48e);
-  box-shadow: 0 6px 28px #040f2955, inset 0 0 0 4px #d5b770, inset 0 0 0 5px #977550;
+  box-shadow:
+    0 6px 28px #040f2955,
+    inset 0 0 0 4px #d5b770,
+    inset 0 0 0 5px #977550;
   color: #7b5a39;
   font: 600 1em var(--serif);
   animation: fade 0.22s ease-out;
@@ -170,23 +173,31 @@
     font-size: 12px;
   }
 }
-.window .consequence + .pick,
-.window .world-preview + .pick,
+.window .body:has(> .world-preview) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.window .body:has(> .world-preview) > :not(.world-preview) {
+  flex-shrink: 0;
+  margin-block: 0.28em;
+}
+.body > .world-preview {
+  overflow-y: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+  touch-action: pan-y;
+}
 #replay > [type='submit'] {
   position: sticky;
   bottom: 0;
-}
-.window .consequence + .pick,
-.window .world-preview + .pick {
-  background: #142436;
-  padding-block: 0.45em;
-  box-shadow: 0 -6px 8px #14243690;
 }
 @media (max-height: 500px) {
   .world-preview {
     padding: 0.5em 0.8em;
   }
-  .world-preview p, .window:has(.consequence) p {
+  .world-preview p,
+  .window:has(.consequence) p {
     font-size: 13px;
     line-height: 1.45;
   }

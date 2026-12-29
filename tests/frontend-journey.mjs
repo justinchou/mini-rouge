@@ -6,24 +6,38 @@ import { checkpoint, unlockKeepsake } from '../server/journey.ts'
 
 // 载入固定节点，使用服务端引擎处理真实界面发出的命令。跨设备、存档和地图另有端到端测试。
 const s = initialState()
-s.party = ['hero','ranger','mage','healer'].map((id) => actor(id, 7))
+s.party = ['hero', 'ranger', 'mage', 'healer'].map((id) => actor(id, 7))
 s.party[0].name = '星辰'
-s.flags = { named:true, gate:true, dragon:true }
+s.flags = { named: true, gate: true, dragon: true }
 s.map = 'church'
 checkpoint(s, 'church')
 s.map = 'tower'
 s.completed = true
 const browser = await chromium.launch({
   executablePath: '/usr/bin/chromium',
-  args: ['--no-sandbox', '--ignore-gpu-blocklist', '--enable-webgl', '--disable-gpu-sandbox', '--use-gl=angle', '--use-angle=gl-egl'],
+  args: [
+    '--no-sandbox',
+    '--ignore-gpu-blocklist',
+    '--enable-webgl',
+    '--disable-gpu-sandbox',
+    '--use-gl=angle',
+    '--use-angle=gl-egl'
+  ],
   env: { ...process.env, LP_NUM_THREADS: '2', LIBGL_ALWAYS_SOFTWARE: '1', EGL_PLATFORM: 'surfaceless' }
 })
 const errors = []
 try {
-  const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch:true, locale:'zh-CN' })
-  page.on('pageerror', (e) => { errors.push(String(e)); console.error(String(e)) })
+  const page = await browser.newPage({
+    viewport: { width: 844, height: 390 },
+    hasTouch: true,
+    locale: 'zh-CN'
+  })
+  page.on('pageerror', (e) => {
+    errors.push(String(e))
+    console.error(String(e))
+  })
   await page.routeWebSocket(/^ws:\/\/web:5190\/\?token=/, () => {})
-  const answer = (route) => route.fulfill({json:{state:s, username:'星辰', events:[]}})
+  const answer = (route) => route.fulfill({ json: { state: s, username: '星辰', events: [] } })
   await page.route('**/api/state*', answer)
   await page.route('**/api/action', (route) => {
     const cmd = route.request().postDataJSON()
@@ -40,12 +54,17 @@ try {
   const photo = async (name) => {
     await page.evaluate(async () => {
       await document.fonts.ready
-      await Promise.all(document.getAnimations().filter((a) => a.effect.getTiming().iterations === 1).map((a) => a.finished.catch(() => {})))
+      await Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect.getTiming().iterations === 1)
+          .map((a) => a.finished.catch(() => {}))
+      )
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     })
-    await page.screenshot({path:'local-docs/'+name+'.png'})
+    await page.screenshot({ path: 'local-docs/' + name + '.png' })
   }
-  await page.goto('http://web:5190/', {waitUntil:'domcontentloaded'})
+  await page.goto('http://web:5190/', { waitUntil: 'domcontentloaded' })
   await action('account').waitFor()
   await click('start')
   await action('continue').waitFor()
@@ -53,52 +72,84 @@ try {
   await click('continue')
   await action('atlas').waitFor()
   assert.ok(s.flags.dawn)
-  assert.equal(s.party[0].name,'星辰')
+  assert.equal(s.party[0].name, '星辰')
   // 先构造确认终章前与送达后的两份记录，分开核对回看、节点重开与暂存。
   const home = structuredClone(s)
   delete home.legacy
   delete home.version
   delete home.plays
   s.legacy.cleared = home
-  s.legacy.endings = ['watch','tide']
-  s.legacy.epilogues = { watch:['值守结束。','回信送达。'], tide:['下一轮潮汐。'] }
+  s.legacy.endings = ['watch', 'tide']
+  s.legacy.epilogues = { watch: ['值守结束。', '回信送达。'], tide: ['下一轮潮汐。'] }
   s.journey.ending = 'watch'
-  unlockKeepsake(s,'ticket')
-  unlockKeepsake(s,'whistle')
+  unlockKeepsake(s, 'ticket')
+  unlockKeepsake(s, 'whistle')
   ++s.version
   await click('page:1')
   await action('replay').waitFor()
   await photo('afterword')
-  await click('replay','node:church','job:mage','story:tide')
-  assert.equal(await action('gift:whistle').count(),0)
+  await click('replay', 'node:church', 'job:mage', 'story:tide')
+  assert.equal(await action('gift:whistle').count(), 0)
   await page.locator('#replay [name=name]').fill('春风')
   await page.locator('#replay [type=submit]').tap()
   await action('depart').waitFor()
-  assert.match(await page.locator('#layer').innerText(),/春风 · 魔法师/)
-  assert.match(await page.locator('#layer').innerText(),/雷恩 · 剑盾战士/)
-  await photo('node')
+  assert.match(await page.locator('#layer').innerText(), /春风 · 魔法师/)
+  assert.match(await page.locator('#layer').innerText(), /雷恩 · 剑盾战士/)
+  for (const [width, height] of [
+    [844, 390],
+    [667, 375]
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const expanded of [false, true]) {
+      const summary = page.locator('.world-preview summary')
+      if (expanded) {
+        await summary.tap()
+        await page.waitForFunction(() => {
+          const p = document.querySelector('.world-preview details[open] p')
+          if (!p) return false
+          const { x, y } = p.getBoundingClientRect()
+          return p.contains(document.elementFromPoint(x + 5, y + 6))
+        })
+      }
+      const visible = await page.locator('#layer .pick button').evaluateAll((buttons) =>
+        buttons.every((button) => {
+          const { x, y, width, height, bottom } = button.getBoundingClientRect()
+          return (
+            bottom <= innerHeight &&
+            [2, height - 2].every((dy) => button.contains(document.elementFromPoint(x + width / 2, y + dy)))
+          )
+        })
+      )
+      assert.equal(visible, true, '底部确认及返回按钮均完整露出')
+      await photo('node-' + width + (expanded ? '-gear' : ''))
+      if (expanded) await summary.tap()
+    }
+  }
   await click('depart')
   await action('atlas').waitFor()
-  assert.equal(s.journey.story,'tide')
-  assert.deepEqual(s.party.map(a=>a.id),['mage','ranger','hero','healer'])
-  await click('pause','explore','switch')
-  await page.locator('#layer .window').waitFor({state:'detached'})
+  assert.equal(s.journey.story, 'tide')
+  assert.deepEqual(
+    s.party.map((a) => a.id),
+    ['mage', 'ranger', 'hero', 'healer']
+  )
+  await click('pause', 'explore', 'switch')
+  await page.locator('#layer .window').waitFor({ state: 'detached' })
   await click('pause')
-  assert.equal(await action('replay').count(),0)
-  await click('resume','switch')
-  await page.locator('#layer .window').waitFor({state:'detached'})
-  assert.equal(s.party[0].name,'春风')
-  assert.equal(s.journey.story,'tide')
-  await click('pause','replay','job:healer','gift:ticket','gift:whistle')
+  assert.equal(await action('replay').count(), 0)
+  await click('resume', 'switch')
+  await page.locator('#layer .window').waitFor({ state: 'detached' })
+  assert.equal(s.party[0].name, '春风')
+  assert.equal(s.journey.story, 'tide')
+  await click('pause', 'replay', 'job:healer', 'gift:ticket', 'gift:whistle')
   await page.locator('#replay [name=name]').fill('晨光')
   await page.locator('#replay [type=submit]').tap()
   await click('depart')
   await action('atlas').waitFor()
-  await page.locator('#layer .window').waitFor({state:'detached'})
-  assert.equal(s.journey.keepsake,'whistle')
-  assert.equal(s.party.length,1)
-  assert.equal(s.party[0].name,'晨光')
-  assert.deepEqual(s.legacy.endings,['watch','tide'])
+  await page.locator('#layer .window').waitFor({ state: 'detached' })
+  assert.equal(s.journey.keepsake, 'whistle')
+  assert.equal(s.party.length, 1)
+  assert.equal(s.party[0].name, '晨光')
+  assert.deepEqual(s.legacy.endings, ['watch', 'tide'])
   assert.deepEqual(errors, [])
   console.log('日出、末页、节点换职、双档恢复、纪念物互斥通过')
 } finally {

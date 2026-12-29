@@ -5,6 +5,7 @@ import '@fontsource/noto-serif-sc/600.css'
 import './style.css'
 import './ui/interface.css'
 import './ui/journey.css'
+import './ui/instruments.css'
 import { replaySetup, stories, switchWorld, volume } from './ui/journey'
 import { destinations, type Ending, type Replay, type Story, type Keepsake } from '../shared/journey'
 import { landReady } from '../shared/lands'
@@ -228,7 +229,7 @@ const measureField = new ResizeObserver(() => {
   const field = base.querySelector('.field')
   if (field) base.style.setProperty('--opponent-top', field.getBoundingClientRect().bottom + 4 + 'px')
 })
-function render() {
+function render(last = '') {
   measureField.disconnect()
   const s = file?.state
   base.inert = !!popup
@@ -247,7 +248,7 @@ function render() {
     const field = base.querySelector('.field')
     if (field) measureField.observe(field)
   } else if (s.journey?.ending) base.innerHTML = volume(s, s.journey.ending, endingPage)
-  else if (s.panel) base.innerHTML = ui.dialogue(s)
+  else if (s.panel) base.innerHTML = ui.dialogue(s, last)
   else if (s.completed) base.innerHTML = ui.finish(s)
   else base.innerHTML = ui.hud(s, stage.nearest)
   renderLayer()
@@ -281,7 +282,13 @@ function enter(data: ApiResponse) {
   sync.start()
   render()
   sound('open')
-  if (!popup && !data.state.journey?.ending && !data.state.completed && !data.state.panel && !data.state.battle)
+  if (
+    !popup &&
+    !data.state.journey?.ending &&
+    !data.state.completed &&
+    !data.state.panel &&
+    !data.state.battle
+  )
     notify(MAPS[data.state.map] + ' · ' + (data.state.version ? '欢迎回来' : '第一章　消失的晨钟'))
 }
 async function send(action: Action) {
@@ -305,7 +312,9 @@ async function send(action: Action) {
     if (!reply) return
     const s = reply.state
     file = reply
-    const reload = ['create', 'restart', 'explore', 'replay', 'resume', 'continue', 'travel'].includes(action.type)
+    const reload = ['create', 'restart', 'explore', 'replay', 'resume', 'continue', 'travel'].includes(
+      action.type
+    )
     const profile = reload || ['rename', 'renameLater'].includes(action.type)
     if (reload || s.journey?.ending) endingPage = 0
     if (profile) {
@@ -349,7 +358,7 @@ async function send(action: Action) {
       notify({ buy: '已放入行囊', equip: '已装备', use: '已使用' }[action.type], 1050)
       sound('open')
     }
-    render()
+    render(action.type === 'choose' ? action.id : '')
     if (scroll && !profile) {
       const list = layer.querySelector('.items') || base.querySelector('.body')
       if (list) list.scrollTop = scroll
@@ -522,7 +531,13 @@ async function act(command: string) {
       }
       return
     case 'home':
-      if (file && !file.state.battle && !file.state.panel && !file.state.completed && !file.state.journey?.ending)
+      if (
+        file &&
+        !file.state.battle &&
+        !file.state.panel &&
+        !file.state.completed &&
+        !file.state.journey?.ending
+      )
         await send({ type: 'save' })
       goHome()
       return
@@ -614,8 +629,11 @@ async function act(command: string) {
       break
     case 'replay':
       replay = {
-        type: 'replay', story: stories(s)[0], node: 'start',
-        role: s.party[0].id, name: s.party[0].name
+        type: 'replay',
+        story: stories(s)[0],
+        node: 'start',
+        role: s.party[0].id,
+        name: s.party[0].name
       }
       open('replay')
       break
@@ -711,6 +729,17 @@ async function act(command: string) {
       break
   }
 }
+layer.addEventListener(
+  'toggle',
+  (e) => {
+    const details = e.target
+    if (!(details instanceof HTMLDetailsElement) || !details.open) return
+    const region = details.closest<HTMLElement>('.body > .world-preview, .body')
+    if (region)
+      region.scrollTop += details.getBoundingClientRect().top - region.getBoundingClientRect().top - 8
+  },
+  true
+)
 document.addEventListener('submit', (e) => {
   e.preventDefault()
   const form = e.target as HTMLFormElement
@@ -795,7 +824,11 @@ function updateKeys() {
 document.addEventListener('keydown', (e) => {
   resume()
   if (e.altKey || e.metaKey || e.ctrlKey || sync.disconnected) return
-  if (busy && (e.key === 'Escape' || e.code === 'Space' || e.code === 'Enter') && base.querySelector('[data-do=skip]')) {
+  if (
+    busy &&
+    (e.key === 'Escape' || e.code === 'Space' || e.code === 'Enter') &&
+    base.querySelector('[data-do=skip]')
+  ) {
     e.preventDefault()
     if (!e.repeat) stage.skip()
     return
@@ -805,7 +838,7 @@ document.addEventListener('keydown', (e) => {
     void act('back')
     return
   }
-  if (e.target instanceof HTMLInputElement) return
+  if (e.target instanceof HTMLInputElement || (e.target as Element)?.matches('summary')) return
   if (stage.canMove && /^(Key[ASDW]|Arrow)/.test(e.code)) {
     e.preventDefault()
     keys.add(e.code)
@@ -818,7 +851,9 @@ document.addEventListener('keydown', (e) => {
   }
   const enterKey = ['Enter', 'Space', 'KeyE'].includes(e.code)
   const root = popup ? layer : base
-  const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')).filter(
+  const selector =
+    !popup && base.querySelector('.dialog .choice') ? '.dialog .choice' : 'button:not(:disabled)'
+  const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>(selector)).filter(
     (b) => b.offsetWidth > 0
   )
   if (e.key.startsWith('Arrow')) {
@@ -833,7 +868,7 @@ document.addEventListener('keydown', (e) => {
     if (
       e.code !== 'KeyE' &&
       document.activeElement?.matches('button:focus-visible') &&
-      buttons.includes(document.activeElement as HTMLButtonElement)
+      root.contains(document.activeElement)
     ) {
       ;(document.activeElement as HTMLButtonElement).click()
       return
@@ -844,6 +879,10 @@ document.addEventListener('keydown', (e) => {
     }
     if (stage.canMove) return
     if (['switch', 'depart', 'explore', 'resume'].includes(popup)) return
+    if (root.querySelector('.test-bench, .beat-key, .irrevocable')) {
+      root.querySelector<HTMLButtonElement>('.choice')?.focus()
+      return
+    }
     root
       .querySelector<HTMLButtonElement>(
         '[data-do="next"],[data-do="turn"],.spell:not(:disabled),.choice,[data-do=start],[data-do=retry],button.gold'

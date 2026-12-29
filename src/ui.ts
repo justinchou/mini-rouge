@@ -61,6 +61,7 @@ import { muted, scoreOff, effectsOff } from './music'
 import { battleOrder, canArrange, frontCount } from '../shared/formation'
 import { orderFor, planHint } from '../shared/combat'
 import { pointName, roleName } from '../shared/roles'
+import { instrument } from './ui/instruments'
 import { adventureButtons, archive, routeLog } from './ui/journey'
 import { destinations } from '../shared/journey'
 import { landReady } from '../shared/lands'
@@ -164,8 +165,17 @@ const titleTools = () =>
 export function title(data?: { username: string; state: GameState }) {
   const s = data?.state
   const j = s?.journey
-  const chapter = !s?.flags.dawn ? 0 : j?.finale ? 5 : j?.nodes.includes('capital') || s.map === 'capital' ? 4
-    : s.flags.ridgeOpen ? (j?.regions.length ? 3 : 2) : 1
+  const chapter = !s?.flags.dawn
+    ? 0
+    : j?.finale
+      ? 5
+      : j?.nodes.includes('capital') || s.map === 'capital'
+        ? 4
+        : s.flags.ridgeOpen
+          ? j?.regions.length
+            ? 3
+            : 2
+          : 1
   return `<div class="front">
   ${border}${titleTools()}
   <section class="title">
@@ -180,7 +190,7 @@ export function title(data?: { username: string; state: GameState }) {
     <button data-do="help" class="plain">${icon('help', 16)} 玩法指南</button>
    </div>
   </section>
-  <div class="footer"><span>CHAPTER &nbsp; ${['I','II','III','IV','V','VI'][chapter]}</span><i></i>${['第一章','北岭驿站','第三章','第四章','地下王城','归途'][chapter]}</div>
+  <div class="footer"><span>CHAPTER &nbsp; ${['I', 'II', 'III', 'IV', 'V', 'VI'][chapter]}</span><i></i>${['第一章', '北岭驿站', '第三章', '第四章', '地下王城', '归途'][chapter]}</div>
  </div>`
 }
 export function windowBox(title: string, pic: string, inside: string, cls = '', back = 'back') {
@@ -254,8 +264,8 @@ export function hud(s: GameState, near: string) {
 }
 export function journal(s: GameState) {
   const destination = routes[s.puzzle.ridgeRoute - 1]
-  const church = s.journey?.story && !s.journey.evidence && s.party.length === 4 &&
-    destinations(s).includes('church')
+  const church =
+    s.journey?.story && !s.journey.evidence && s.party.length === 4 && destinations(s).includes('church')
   const location = s.journey?.exploring ? '通关世界' : s.journey?.story ? '本次冒险' : ''
   const lead = objective(s)
   return windowBox(
@@ -342,7 +352,7 @@ export function bag(s: GameState, role: Role) {
     'wide'
   )
 }
-export function dialogue(s: GameState) {
+export function dialogue(s: GameState, last = '') {
   const p = s.panel!
   if (p.kind === 'shop')
     return windowBox(
@@ -355,11 +365,22 @@ export function dialogue(s: GameState) {
       'shopbox',
       'close'
     )
+  const display = instrument(s, last)
   const buttons = p.choices.length
-    ? p.choices.map((ch) => button('choose:' + ch.id, ch.label, '', 'choice')).join('')
+    ? (display.controls ??
+      p.choices
+        .map((ch) =>
+          button(
+            'choose:' + ch.id,
+            esc(ch.label),
+            '',
+            /^确认/.test(ch.label) ? 'choice irrevocable' : 'choice'
+          )
+        )
+        .join(''))
     : button(
         'next',
-        p.kind === 'victory' ? '收下奖励' : p.kind === 'ending' ? '继续' : '下一步',
+        p.kind === 'victory' ? '继续旅程' : p.kind === 'ending' ? '继续' : '下一步',
         'next',
         'gold'
       )
@@ -368,11 +389,12 @@ export function dialogue(s: GameState) {
     return windowBox(
       '战斗胜利',
       'win',
-      `<div class="reward">${crest}<h3>${p.title}</h3><p>${p.text}</p>${buttons}</div>`,
+      `<div class="reward">${crest}<h3>${esc(p.title)}</h3><p>${esc(p.text)}</p>${buttons}</div>`,
       'compact',
       ''
     )
-  return `<section class="dialog ${p.kind}"><header><div>${icon(p.kind === 'puzzle' ? 'key' : p.kind === 'ending' ? 'sun' : 'feather', 19)} ${p.speaker || p.title}</div>${close}</header><div class="speech">${p.speaker && p.title !== p.speaker ? '<small>' + p.title + '</small>' : ''}${p.text}</div><div class="choices">${buttons}</div></section>`
+  const wide = display.art || display.controls
+  return `<section class="dialog ${p.kind}${wide ? ' illustrated' : ''}" role="dialog" aria-label="${esc(p.title)}" data-scene="${p.point}"><header><div>${icon(p.kind === 'puzzle' ? 'key' : p.kind === 'ending' ? 'sun' : 'feather', 19)} ${esc(p.speaker || p.title)}</div>${close}</header><div class="speech" aria-live="polite">${p.speaker && p.title !== p.speaker ? '<small>' + esc(p.title) + '</small>' : ''}${esc(display.text ?? p.text)}</div>${display.art ? '<div class="figure">' + display.art + '</div>' : ''}<div class="choices">${buttons}</div></section>`
 }
 export function finish(s: GameState) {
   const count = quests(s).filter((q) => q.done).length
@@ -400,7 +422,8 @@ function orderName(s: GameState, move: Move, full = false) {
   const skill = skillsFor(s, move.actor).find((k) => k.id === move.skill)
   if (!skill) return ''
   const target = skill.targets.find((t) => t.id === move.target)
-  const showTarget = target && (skill.targets.length > 1 || target.id !== move.actor && target.id !== move.skill)
+  const showTarget =
+    target && (skill.targets.length > 1 || (target.id !== move.actor && target.id !== move.skill))
   return esc(skill.name + (full && showTarget ? ' → ' + target.name : ''))
 }
 export function forecast(s: GameState, moves: Move[]) {
@@ -412,19 +435,27 @@ export function forecast(s: GameState, moves: Move[]) {
   })
   const skills = battleOrder(s).flatMap((a) => skillsFor(s, a.id))
   const guides = Array.from(new Map(skills.filter((k) => k.objective).map((k) => [k.id, k])).values())
-  return windowBox(esc(b.name) + ' · 第 ' + b.round + ' 回合', 'flag',
+  return windowBox(
+    esc(b.name) + ' · 第 ' + b.round + ' 回合',
+    'flag',
     `<div class="guide"><h3>${esc(f.threat)}</h3><p>${esc(f.status)}<br>${esc(b.hint)}</p>
     ${f.note ? '<h3>上回合</h3><p>' + esc(f.note) + '</p>' : ''}
     <h3>本轮指令</h3><ul>${summary.join('')}</ul><p>${esc(planHint(s, moves))}</p>
     ${guides.map((k) => '<p><b>' + esc(k.name) + '</b>　' + esc(k.description) + '</p>').join('')}
-    ${button('back', '返回指令', 'back', 'gold')}</div>`)
+    ${button('back', '返回指令', 'back', 'gold')}</div>`
+  )
 }
 function fieldBar(s: GameState) {
   const b = s.battle!
   const f = b.field
   if (!f) return ''
-  const steps = f.goal > 0 ? Array.from({ length: f.goal }, (_, i) =>
-    `<i class="${i < f.progress ? 'past' : i === f.progress ? 'current' : ''}"></i>`).join('') : ''
+  const steps =
+    f.goal > 0
+      ? Array.from(
+          { length: f.goal },
+          (_, i) => `<i class="${i < f.progress ? 'past' : i === f.progress ? 'current' : ''}"></i>`
+        ).join('')
+      : ''
   return `<button class="field" data-do="forecast" title="查看本轮指令与上轮结果">
   <span><strong>${icon('flag', 15)} ${esc(f.threat)}</strong>
   ${steps ? '<span class="spans" aria-label="进度 ' + f.progress + ' / ' + f.goal + '">' + steps + '</span>' : ''}
@@ -458,10 +489,15 @@ export function combat(s: GameState, moves: Move[], skill: Skill | undefined, fa
       const act = orderFor(s, moves, a.id)
       const name = act ? orderName(s, act) : ''
       const operation = skill
-        ? skill.targets.some((t) => t.id === a.id) ? 'target' : ''
-        : a.hp && (act || b.field) ? 'amend' : ''
+        ? skill.targets.some((t) => t.id === a.id)
+          ? 'target'
+          : ''
+        : a.hp && (act || b.field)
+          ? 'amend'
+          : ''
       const tag = operation ? 'button' : 'div'
-      const hint = operation === 'target' ? '选择目标' : act ? '撤销 ' + orderName(s, act, true) : '为该队员下令'
+      const hint =
+        operation === 'target' ? '选择目标' : act ? '撤销 ' + orderName(s, act, true) : '为该队员下令'
       return `<${tag} ${operation ? 'data-do="' + operation + ':' + a.id + '" title="' + hint + '"' : ''} class="friend ${actor?.id === a.id ? 'active' : ''} ${a.hp ? '' : 'down'}">${badge(a.id)}${meter(a)}${name ? '<em>' + name + '</em>' : ''}</${tag}>`
     })
     .join('')
@@ -474,7 +510,9 @@ export function combat(s: GameState, moves: Move[], skill: Skill | undefined, fa
       .map((k, i) => {
         const used = moves.filter((m) => m.skill === k.id).length
         const locked = k.disabled || (ITEMS[k.id]?.slot === 'potion' && s.items[k.id] <= used)
-        const description = k.disabled || (k.partner ? '与' + roleName(s, k.partner) + '协作，占用两次行动。' : '') + k.description
+        const description =
+          k.disabled ||
+          (k.partner ? '与' + roleName(s, k.partner) + '协作，占用两次行动。' : '') + k.description
         const symbol = k.partner ? 'turn' : castIcons[k.id] || (k.objective ? 'hand' : 'magic')
         return `<button class="spell${k.objective ? ' mission' : ''}" data-do="skill:${k.id}" title="${esc(description)}" ${locked ? 'disabled' : ''}>${i < 9 ? '<kbd>' + (i + 1) + '</kbd>' : ''}${icon(symbol, 17)}<b>${esc(k.name)}</b>${k.cost ? '<small>' + k.cost + ' MP</small>' : ''}</button>`
       })
@@ -483,7 +521,7 @@ export function combat(s: GameState, moves: Move[], skill: Skill | undefined, fa
  <div class="roundn">第 ${b.round} 回合</div>${canArrange(s) && moves.length === 0 && !skill ? button('arrange', '调整队形', 'turn', 'arrange') : ''}<div class="opponents">${bar}</div>
  <div class="tools top"><button data-do="fast" class="round">${fast ? '×2.3' : '×1'}</button>${round('pause', 'menu', '游戏菜单')}</div>
  <div class="battlebar"><div class="lineup">${list}</div>
- <div class="orders">${plan ? '<div class="plan" aria-live="polite">' + esc(plan) + '</div>' : ''}<header><b>${actor ? esc(actor.name) + (skill ? ' · ' + skill.name + '目标' : ' · 选择行动') : '全员就绪'}</b> <span id="skillhint">${esc(skill?.description || (b.field ? "点战况查看战报，点队员改令" : b.hint))}</span>${moves.length || skill ? button('undo', '返回', 'back', 'tiny') : ''}</header>
+ <div class="orders">${plan ? '<div class="plan" aria-live="polite">' + esc(plan) + '</div>' : ''}<header><b>${actor ? esc(actor.name) + (skill ? ' · ' + skill.name + '目标' : ' · 选择行动') : '全员就绪'}</b> <span id="skillhint">${esc(skill?.description || (b.field ? '点战况查看战报，点队员改令' : b.hint))}</span>${moves.length || skill ? button('undo', '返回', 'back', 'tiny') : ''}</header>
  <div class="commands">${commands}</div></div></div></section>`
 }
 
