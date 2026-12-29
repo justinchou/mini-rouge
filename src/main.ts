@@ -9,6 +9,7 @@ import { Sync, request, ResponseError } from './client'
 import * as ui from './ui'
 import { resume, sound, toggleAudio, toggleMix, clearBattleSounds, signalEnemies } from './music'
 import { battleOrder, canArrange } from '../shared/formation'
+import { assignMove, orderFor } from '../shared/combat'
 import { nameError } from '../shared/roles'
 import { ROOM_NAMES } from '../shared/rooms'
 import {
@@ -35,6 +36,7 @@ let file: ApiResponse | undefined,
   fast = localStorage.getItem('fast') === '1'
 let moves: Move[] = [],
   targetSkill: Skill | undefined
+let focusActor: Role | undefined
 let chosen: Role = 'hero'
 let draft = ''
 let swap: Role | undefined
@@ -78,8 +80,7 @@ stage.onTravel = (stopped) => {
 const sync = new Sync(
   () => file,
   (data) => {
-    moves = []
-    targetSkill = undefined
+    resetOrders()
     file = data
     popup = ''
     if (playing) {
@@ -155,6 +156,9 @@ function renderLayer() {
       case 'legacy':
         layer.innerHTML = ui.rename(s, popup === 'legacy')
         break
+      case 'forecast':
+        layer.innerHTML = ui.forecast(s, moves)
+        break
       case 'arrange':
         layer.innerHTML = ui.arrange(s, swap)
         break
@@ -199,7 +203,12 @@ const saveLabelSize = new ResizeObserver(() => {
     { duration, iterations: Infinity, direction: 'alternate', delay: 700 }
   )
 })
+const measureField = new ResizeObserver(() => {
+  const field = base.querySelector('.field')
+  if (field) base.style.setProperty('--opponent-top', field.getBoundingClientRect().bottom + 4 + 'px')
+})
 function render() {
+  measureField.disconnect()
   const s = file?.state
   base.inert = !!popup
   saveLabelSize.disconnect()
@@ -212,8 +221,10 @@ function render() {
       saveLabelSize.observe(label.parentElement!)
     }
   } else if (s.battle) {
-    stage.select(battleOrder(s).filter((p) => p.hp > 0)[moves.length]?.id || '')
-    base.innerHTML = ui.combat(s, moves, targetSkill, fast)
+    stage.select(active(s)?.id || '')
+    base.innerHTML = ui.combat(s, moves, targetSkill, fast, active(s))
+    const field = base.querySelector('.field')
+    if (field) measureField.observe(field)
   } else if (s.panel) base.innerHTML = ui.dialogue(s)
   else if (s.completed) base.innerHTML = ui.finish(s)
   else base.innerHTML = ui.hud(s, stage.nearest)
@@ -226,8 +237,7 @@ function goHome() {
   stage.skip()
   void stage.title()
   popup = ''
-  moves = []
-  targetSkill = undefined
+  resetOrders()
   render()
 }
 function resumeProfile(s: GameState) {
@@ -242,8 +252,7 @@ function enter(data: ApiResponse) {
   file = data
   playing = true
   popup = ''
-  moves = []
-  targetSkill = undefined
+  resetOrders()
   if (!data.state.flags.creating) stage.show(data.state, true)
   resumeProfile(data.state)
   sync.start()
@@ -286,8 +295,7 @@ async function send(action: Action) {
       enter(reply)
       return
     }
-    moves = []
-    targetSkill = undefined
+    resetOrders()
     if (reply.events.length) {
       base.innerHTML = `<div class="tools top">${ui.round('skip', 'skip', '跳过演出')}</div>`
       await stage.perform(reply.events, fast ? 2.3 : 1)
@@ -345,8 +353,14 @@ async function submit(form: HTMLFormElement) {
     control()
   }
 }
+function resetOrders() {
+  moves = []
+  targetSkill = undefined
+  focusActor = undefined
+}
 function active(s: GameState) {
-  return battleOrder(s).filter((a) => a.hp > 0)[moves.length]
+  const ready = battleOrder(s).filter((a) => a.hp > 0 && !orderFor(s, moves, a.id))
+  return ready.find((a) => a.id === focusActor) || ready[0]
 }
 function selectSkill(s: GameState, k: Skill) {
   if (k.disabled) {
@@ -359,8 +373,11 @@ function selectSkill(s: GameState, k: Skill) {
 }
 function selectTarget(s: GameState, id: string) {
   if (!targetSkill) return
-  moves.push({ actor: active(s).id, skill: targetSkill.id, target: id })
+  const actor = active(s)?.id
+  if (!actor || !targetSkill.targets.some((t) => t.id === id)) return
+  moves = assignMove(s, moves, actor, { actor, skill: targetSkill.id, target: id })
   targetSkill = undefined
+  focusActor = undefined
   render()
 }
 function back() {
@@ -391,7 +408,7 @@ function back() {
   const s = file.state
   if (s.battle && (moves.length || targetSkill)) {
     if (targetSkill) targetSkill = undefined
-    else moves.pop()
+    else focusActor = moves.pop()?.actor
     render()
     return
   }
@@ -492,6 +509,7 @@ async function act(command: string) {
     case 'atlas':
     case 'rename':
     case 'arrange':
+    case 'forecast':
       open(what)
       return
     case 'bag':
@@ -567,8 +585,18 @@ async function act(command: string) {
     case 'retreat':
       await send({ type: what })
       break
+    case 'amend': {
+      const actor = s.party.find((a) => a.id === id && a.hp)
+      if (!actor || !s.battle || targetSkill) return
+      focusActor = actor.id
+      moves = assignMove(s, moves, actor.id)
+      render()
+      break
+    }
     case 'skill': {
-      const k = skillsFor(s, active(s).id).find((k) => k.id === id)
+      const actor = active(s)
+      if (!actor) return
+      const k = skillsFor(s, actor.id).find((k) => k.id === id)
       if (k) selectSkill(s, k)
       break
     }
@@ -576,6 +604,7 @@ async function act(command: string) {
       selectTarget(s, id)
       break
     case 'turn':
+      if (active(s)) return
       await send({ type: 'turn', moves })
       break
   }
@@ -653,6 +682,11 @@ function updateKeys() {
 document.addEventListener('keydown', (e) => {
   resume()
   if (e.altKey || e.metaKey || e.ctrlKey || sync.disconnected) return
+  if (busy && (e.key === 'Escape' || e.code === 'Space' || e.code === 'Enter') && base.querySelector('[data-do=skip]')) {
+    e.preventDefault()
+    if (!e.repeat) stage.skip()
+    return
+  }
   if (e.key === 'Escape') {
     e.preventDefault()
     void act('back')
@@ -665,7 +699,10 @@ document.addEventListener('keydown', (e) => {
     updateKeys()
     return
   }
-  if (e.repeat || busy) return
+  if (e.repeat || busy) {
+    if (['Enter', 'Space'].includes(e.code)) e.preventDefault()
+    return
+  }
   const enterKey = ['Enter', 'Space', 'KeyE'].includes(e.code)
   const root = popup ? layer : base
   const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')).filter(
@@ -675,16 +712,11 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault()
     const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
     const add = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1
-    buttons[(i + add + buttons.length) % buttons.length]?.focus()
+    buttons[i < 0 ? (add > 0 ? 0 : buttons.length - 1) : (i + add + buttons.length) % buttons.length]?.focus()
     return
   }
   if (enterKey) {
     e.preventDefault()
-    if (stage.canMove && stage.nearest) {
-      void send({ type: 'interact', id: stage.nearest })
-      return
-    }
-    if (stage.canMove) return
     if (
       e.code !== 'KeyE' &&
       document.activeElement?.matches('button:focus-visible') &&
@@ -693,6 +725,11 @@ document.addEventListener('keydown', (e) => {
       ;(document.activeElement as HTMLButtonElement).click()
       return
     }
+    if (stage.canMove && stage.nearest) {
+      void send({ type: 'interact', id: stage.nearest })
+      return
+    }
+    if (stage.canMove) return
     root
       .querySelector<HTMLButtonElement>(
         '[data-do="next"],[data-do="turn"],.spell:not(:disabled),.choice,[data-do=start],[data-do=retry],button.gold'

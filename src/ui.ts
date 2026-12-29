@@ -59,6 +59,7 @@ import {
 } from 'lucide'
 import { muted, scoreOff, effectsOff } from './music'
 import { battleOrder, canArrange, frontCount } from '../shared/formation'
+import { orderFor, planHint } from '../shared/combat'
 import { pointName, roleName } from '../shared/roles'
 import { ROOM_NAMES } from '../shared/rooms'
 import {
@@ -75,6 +76,7 @@ import {
   type Move,
   type Skill,
   type Actor,
+  type Enemy,
   type Item
 } from '../shared/game'
 const icons: Record<string, IconNode> = {
@@ -374,14 +376,53 @@ const castIcons: Record<string, string> = {
   untie: 'hand',
   spark: 'bolt'
 }
-export function combat(s: GameState, moves: Move[], skill: Skill | undefined, fast: boolean) {
+function aimedAt(s: GameState, e: Enemy) {
+  return esc(e.aimName || (e.target === 'all' ? '全队' : roleName(s, e.target)))
+}
+function orderName(s: GameState, move: Move, full = false) {
+  const skill = skillsFor(s, move.actor).find((k) => k.id === move.skill)
+  if (!skill) return ''
+  const target = skill.targets.find((t) => t.id === move.target)
+  const showTarget = target && (skill.targets.length > 1 || target.id !== move.actor && target.id !== move.skill)
+  return esc(skill.name + (full && showTarget ? ' → ' + target.name : ''))
+}
+export function forecast(s: GameState, moves: Move[]) {
   const b = s.battle!
+  const f = b.field!
+  const summary = battleOrder(s).map((a) => {
+    const move = orderFor(s, moves, a.id)
+    return `<li><strong>${esc(a.name)}</strong>　${move ? orderName(s, move, true) : a.hp ? '待命' : '倒下'}</li>`
+  })
+  const skills = battleOrder(s).flatMap((a) => skillsFor(s, a.id))
+  const guides = Array.from(new Map(skills.filter((k) => k.objective).map((k) => [k.id, k])).values())
+  return windowBox(esc(b.name) + ' · 第 ' + b.round + ' 回合', 'flag',
+    `<div class="guide"><h3>${esc(f.threat)}</h3><p>${esc(f.status)}<br>${esc(b.hint)}</p>
+    ${f.note ? '<h3>上回合</h3><p>' + esc(f.note) + '</p>' : ''}
+    <h3>本轮指令</h3><ul>${summary.join('')}</ul><p>${esc(planHint(s, moves))}</p>
+    ${guides.map((k) => '<p><b>' + esc(k.name) + '</b>　' + esc(k.description) + '</p>').join('')}
+    ${button('back', '返回指令', 'back', 'gold')}</div>`)
+}
+function fieldBar(s: GameState) {
+  const b = s.battle!
+  const f = b.field
+  if (!f) return ''
+  const steps = f.goal > 0 ? Array.from({ length: f.goal }, (_, i) =>
+    `<i class="${i < f.progress ? 'past' : i === f.progress ? 'current' : ''}"></i>`).join('') : ''
+  return `<button class="field" data-do="forecast" title="查看本轮指令与上轮结果">
+  <span><strong>${icon('flag', 15)} ${esc(f.threat)}</strong>
+  ${steps ? '<span class="spans" aria-label="进度 ' + f.progress + ' / ' + f.goal + '">' + steps + '</span>' : ''}
+  ${esc(f.status)} ${icon('info', 15)}</span>
+  <small>${esc(b.hint)}</small></button>`
+}
+export function combat(s: GameState, moves: Move[], skill: Skill | undefined, fast: boolean, actor?: Actor) {
+  const b = s.battle!
+  const village = ['village', 'forest', 'mill', 'church', 'tower', 'ridge'].includes(s.map)
   if (b.defeated)
     return windowBox(
       '暂且休息',
       'moon',
-      `<div class="reward">${crest}<p>旅程还在继续。可以从战斗开始前重新挑战，或先回村整备。</p>
- ${button('retry', '重新挑战', 'retry', 'gold')}${button('retreat', '回到村庄', 'home')}</div>`,
+      `<div class="reward">${crest}<p>${esc(b.hint)}<br>重新挑战会恢复战前状态。</p>
+ ${button('retry', '重新挑战', 'retry', 'gold')}${button('retreat', village ? '回到村庄' : '原地整备', village ? 'home' : 'tent')}</div>`,
       'compact',
       ''
     )
@@ -390,37 +431,42 @@ export function combat(s: GameState, moves: Move[], skill: Skill | undefined, fa
     .filter((e) => e.hp > 0)
     .map(
       (e) =>
-        `<div class="enemybar"><div class="spread"><b>${e.name}</b><span>${dragon ? '绳结 ' + b.rope + ' · 卡扣 ' + b.lock : e.hp + ' / ' + e.maxHp}</span></div><progress value="${e.hp}" max="${e.maxHp}"></progress><small class="${e.charge ? 'charge' : ''}">${e.intent.split(' · ')[0]} → ${e.target === 'all' ? '全队' : esc(roleName(s, e.target))}</small></div>`
+        `<div class="enemybar"><div class="spread"><b>${e.name}</b><span>${dragon ? '绳结 ' + b.rope + ' · 卡扣 ' + b.lock : e.hp + ' / ' + e.maxHp}</span></div><progress value="${e.hp}" max="${e.maxHp}"></progress><small class="${e.charge ? 'charge' : ''}">${esc(e.intent.split(' · ')[0])} → ${aimedAt(s, e)}</small></div>`
     )
     .join('')
   const order = battleOrder(s)
-  const actor = order.filter((a) => a.hp > 0)[moves.length]
+  const plan = planHint(s, moves)
   const list = order
     .map((a) => {
-      const act = moves.find((o) => o.actor === a.id)
-      const name = act ? skillsFor(s, a.id).find((sk) => sk.id === act.skill)?.name : ''
-      const selectable = skill?.targets.some((t) => t.id === a.id)
-      const tag = selectable ? 'button' : 'div'
-      return `<${tag} ${selectable ? 'data-do="target:' + a.id + '"' : ''} class="friend ${actor?.id === a.id ? 'active' : ''} ${a.hp ? '' : 'down'}">${badge(a.id)}${meter(a)}${name ? '<em>' + name + '</em>' : ''}</${tag}>`
+      const act = orderFor(s, moves, a.id)
+      const name = act ? orderName(s, act) : ''
+      const operation = skill
+        ? skill.targets.some((t) => t.id === a.id) ? 'target' : ''
+        : a.hp && (act || b.field) ? 'amend' : ''
+      const tag = operation ? 'button' : 'div'
+      const hint = operation === 'target' ? '选择目标' : act ? '撤销 ' + orderName(s, act, true) : '为该队员下令'
+      return `<${tag} ${operation ? 'data-do="' + operation + ':' + a.id + '" title="' + hint + '"' : ''} class="friend ${actor?.id === a.id ? 'active' : ''} ${a.hp ? '' : 'down'}">${badge(a.id)}${meter(a)}${name ? '<em>' + name + '</em>' : ''}</${tag}>`
     })
     .join('')
   let commands = ''
   if (!actor) commands = button('turn', '确认行动', 'fight', 'gold')
   else if (skill)
-    commands = skill.targets.map((t) => button('target:' + t.id, t.name, 'target', 'choice')).join('')
+    commands = skill.targets.map((t) => button('target:' + t.id, esc(t.name), 'target', 'choice')).join('')
   else
     commands = skillsFor(s, actor.id)
       .map((k, i) => {
         const used = moves.filter((m) => m.skill === k.id).length
         const locked = k.disabled || (ITEMS[k.id]?.slot === 'potion' && s.items[k.id] <= used)
-        return `<button class="spell" data-do="skill:${k.id}" title="${k.description}" ${locked ? 'disabled' : ''}><kbd>${i + 1}</kbd>${icon(castIcons[k.id] || 'magic', 17)}<b>${k.name}</b>${k.cost ? '<small>' + k.cost + ' MP</small>' : ''}</button>`
+        const description = k.disabled || (k.partner ? '与' + roleName(s, k.partner) + '协作，占用两次行动。' : '') + k.description
+        const symbol = k.partner ? 'turn' : castIcons[k.id] || (k.objective ? 'hand' : 'magic')
+        return `<button class="spell${k.objective ? ' mission' : ''}" data-do="skill:${k.id}" title="${esc(description)}" ${locked ? 'disabled' : ''}>${i < 9 ? '<kbd>' + (i + 1) + '</kbd>' : ''}${icon(symbol, 17)}<b>${esc(k.name)}</b>${k.cost ? '<small>' + k.cost + ' MP</small>' : ''}</button>`
       })
       .join('')
-  return `<section class="combat">
+  return `<section class="combat${b.field ? ' strategic' : ''}">${fieldBar(s)}
  <div class="roundn">第 ${b.round} 回合</div>${canArrange(s) && moves.length === 0 && !skill ? button('arrange', '调整队形', 'turn', 'arrange') : ''}<div class="opponents">${bar}</div>
  <div class="tools top"><button data-do="fast" class="round">${fast ? '×2.3' : '×1'}</button>${round('pause', 'menu', '游戏菜单')}</div>
  <div class="battlebar"><div class="lineup">${list}</div>
- <div class="orders"><header><b>${actor ? esc(actor.name) + (skill ? ' · ' + skill.name + '目标' : ' · 选择行动') : '全员就绪'}</b> <span id="skillhint">${skill?.description || b.hint}</span>${moves.length || skill ? button('undo', '返回', 'back', 'tiny') : ''}</header>
+ <div class="orders">${plan ? '<div class="plan" aria-live="polite">' + esc(plan) + '</div>' : ''}<header><b>${actor ? esc(actor.name) + (skill ? ' · ' + skill.name + '目标' : ' · 选择行动') : '全员就绪'}</b> <span id="skillhint">${esc(skill?.description || (b.field ? "点战况查看战报，点队员改令" : b.hint))}</span>${moves.length || skill ? button('undo', '返回', 'back', 'tiny') : ''}</header>
  <div class="commands">${commands}</div></div></div></section>`
 }
 
@@ -474,7 +520,7 @@ export function arrange(s: GameState, selected?: Role) {
     '调整队形',
     'turn',
     `<div class="ranks">
-  <div class="threats">${s.battle!.enemies.map((e) => `<span>${icon('target', 16)} ${e.name} → ${e.target === 'all' ? '全队' : esc(roleName(s, e.target))}</span>`).join('')}</div>
+  <div class="threats">${s.battle!.enemies.map((e) => `<span>${icon('target', 16)} ${e.name} → ${aimedAt(s, e)}</span>`).join('')}</div>
   <div class="rank"><b>前排</b>${rank(order.slice(0, cut))}</div>
   <div class="rank"><b>后排</b>${rank(order.slice(cut))}</div>
   <div class="sequence">出手顺序　${order

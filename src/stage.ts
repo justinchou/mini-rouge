@@ -147,6 +147,10 @@ export class Stage {
         : s.panel?.kind === 'ending' || s.completed
           ? 'ending'
           : 'explore'
+    // 同一张地图的驿车、近道和回头坡也可能把队首送回同名入口。
+    const old = this.state
+    const transfer = !!old && !s.position && (old.position !== null || s.entry !== old.entry ||
+      s.flags.ridgeLoop !== old.flags.ridgeLoop || s.flags.ridgeProof !== old.flags.ridgeProof)
     const change =
       force ||
       !this.w ||
@@ -178,8 +182,8 @@ export class Stage {
       }
     } else if (mode === 'ending') {
       this.add(s.party[0].id, s.party[0].id, this.w.spawn, Math.PI + 0.26)
-    } else this.explore(s)
-    if (change) this.cameraFrame(1)
+    } else this.explore(s, transfer)
+    if (change || transfer) this.cameraFrame(1)
   }
   get position(): Pos {
     const p = this.pawns.get(this.state?.party[0].id ?? 'hero')?.position || this.w.spawn
@@ -188,15 +192,24 @@ export class Stage {
   get points() {
     return this.w.points
   }
-  private explore(s: GameState) {
+  private explore(s: GameState, transfer: boolean) {
+    if (transfer) {
+      this.cancel()
+      this.nearest = ''
+    }
     this.w.syncRoom?.(s)
     if (s.map === 'forest') this.w.setPointState('bridge', s.flags.bridge ? 'done' : 'inactive')
     if (s.map === 'tower') this.w.setPointState('star', s.flags.star ? 'done' : 'inactive')
     const entry = this.w.entries?.[s.entry] ?? this.w.spawn
     const spawn = s.position && this.w.canWalk(s.position.x, s.position.z) ? s.position : entry
-    if (!this.pawns.has(s.party[0].id)) this.trail.start(spawn, this.w.canWalk)
+    if (transfer || !this.pawns.has(s.party[0].id)) this.trail.start(spawn, this.w.canWalk)
     s.party.forEach((a, i) => {
-      this.add(a.id, a.id, i ? this.trail.behind(i) : spawn, Math.PI, 0.91)
+      const at = i ? this.trail.behind(i) : spawn
+      const pawn = this.add(a.id, a.id, at, Math.PI, 0.91)
+      if (transfer) {
+        pawn.position.copy(spot(at))
+        pawn.rotation.y = Math.PI
+      }
     })
     this.labels.replaceChildren()
     this.marks = []
@@ -249,6 +262,7 @@ export class Stage {
                     : 1.4
       })
     }
+    if (!this.marks.some((m) => m.point.id === this.nearest)) this.nearest = ''
     if (s.panel) this.cancel()
   }
   private battle(s: GameState) {
@@ -299,9 +313,9 @@ export class Stage {
   navigate(id: string) {
     if (this.mode !== 'explore' || !this.canMove) return
     const p = this.points.find((p) => p.id === id)
-    if (!p) return
+    if (!p || !this.state || !visible(this.state, id)) return
     this.cancel()
-    if (distance(this.position, p) < 2.28) {
+    if (distance(this.position, p) <= 2.5) {
       this.onArrival(id)
       return
     }
@@ -438,6 +452,12 @@ export class Stage {
       fov = 39
       position = v(1.25, 4.82 * dist, 10.52 * dist)
       aim = v(-0.36, 0.12, 0.2)
+      if (this.state?.battle?.field && !this.playback) {
+        const compact = innerHeight < 500
+        const factor = compact ? 1.4 : 1.16
+        position.sub(aim).multiplyScalar(factor).add(aim)
+        aim.y = compact ? 0.22 : 0.55
+      }
       this.playback?.camera(position, aim, width)
     } else if (this.state?.room) {
       aim = v(0, 0.85, 0)
