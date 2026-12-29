@@ -1,7 +1,9 @@
+import type { Journey, Legacy, Replay } from './journey'
+import type { LandId } from './lands'
 import type { RoomId } from './rooms'
 
 // 游戏存档、前后端交互协议与展示数据。坐标限定于当前地图的 XZ 平面。
-export type MapId = 'village' | 'forest' | 'mill' | 'church' | 'tower'
+export type MapId = LandId | 'village' | 'forest' | 'mill' | 'church' | 'tower'
 export type Role = 'hero' | 'ranger' | 'mage' | 'healer'
 export type Monster =
   'boar' | 'wolf' | 'armor' | 'rat' | 'guard' | 'ghost' | 'watcher' | 'sentinel' | 'dragon'
@@ -49,6 +51,7 @@ export type Battle = {
 }
 export type Move = { actor: Role; skill: string; target: string }
 export type Skill = {
+  partner?: Role
   id: string
   name: string
   description: string
@@ -71,6 +74,8 @@ export type Panel = {
   step: number
 }
 export type GameState = {
+  journey?: Journey
+  legacy?: Legacy
   lastFormation?: Role[]
   version: number
   map: MapId
@@ -88,6 +93,9 @@ export type GameState = {
   plays: number
 }
 export type Action = (
+  | { type: 'continue' | 'explore' | 'resume' }
+  | { type: 'travel'; map: MapId }
+  | Replay
   | { type: 'create' | 'restart'; role: Role; name: string }
   | { type: 'rename'; name: string }
   | { type: 'formation'; order: Role[] }
@@ -135,6 +143,15 @@ export type Landmark = {
   monster?: Monster
 }
 export const MAPS: Record<MapId, string> = {
+  ridge: '北岭驿站',
+  harbor: '雾港',
+  grove: '林海',
+  salt: '白盐原',
+  capital: '地下王城',
+  summit: '终章归途',
+  outpost: '雪线哨所',
+  postroad: '废弃驿道',
+  seabed: '海底驿站',
   village: '晨曦村',
   forest: '迷雾森林',
   mill: '废弃磨坊',

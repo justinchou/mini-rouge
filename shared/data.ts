@@ -1,6 +1,8 @@
 import type { GameState, Item, Landmark, MapId, Monster, Role, Skill } from './game'
 import { pointName, recruit, roleName } from './roles'
 import { ROOM_POINTS, roomVisible, roomObjective, mailQuest } from './rooms'
+import { isLand, landFor, landIds, landReady, lands } from './lands'
+import { canEnterLand, storyUnlocked, STORY_MAP } from './journey'
 
 export const POINTS: Record<string, Landmark> = {}
 function area(map: MapId, points: Record<string, [string, Landmark['kind'], Monster?]>) {
@@ -63,11 +65,20 @@ area('tower', {
   sentinel: ['铜卫长', 'enemy', 'sentinel']
 })
 Object.assign(POINTS, ROOM_POINTS)
+for (const id of landIds) {
+  for (const p of lands[id].points) {
+    if (landFor(p.id) !== id || Object.hasOwn(POINTS, p.id) || !/^[a-zA-Z0-9]{1,63}$/.test(p.id))
+      throw new Error('地标编号冲突或格式错误：' + p.id)
+    POINTS[p.id] = p
+  }
+}
 
 export function visible(s: GameState, id: string): boolean {
   const p = POINTS[id]
   if (!p || p.map !== s.map) return false
   if (!roomVisible(s, id)) return false
+  const land = landFor(id)
+  if (land) return landReady(land) && canEnterLand(s, land) && lands[land].visible(s, id)
   if (p.kind === 'enemy') return !s.flags[id]
   if (['net', 'mage', 'healer', 'mushroom', 'flour'].includes(id)) return !s.flags[id]
   return true
@@ -78,6 +89,23 @@ export function objective(s: GameState): { text: string; ids: string[] } {
   const f = s.flags
   const target = (text: string, ...ids: string[]) => ({ text, ids })
   if (s.completed) return target('晨钟已响 · 第一章完')
+  if (isLand(s.map)) return lands[s.map].objective(s)
+  if (s.map === 'church' && s.party.length === 4 && storyUnlocked(s) && !s.journey?.evidence)
+    return target('再读《归巢》，看看谱架上新亮起的日纹', 'hymn')
+  if (f.dawn) {
+    switch (s.map) {
+      case 'village':
+        return lands.ridge.objective(s)
+      case 'forest':
+        return target('回晨曦村，循车辙去北岭', 'toVillage')
+      case 'mill':
+        return target('经森林回晨曦村', 'millBack')
+      case 'church':
+        return target('经森林回晨曦村', 'churchBack')
+      case 'tower':
+        return target('经森林回晨曦村', 'towerBack')
+    }
+  }
   switch (s.map) {
     case 'village':
       if (!f.elder) return target('去找村长问问晨钟的事', 'elder')
@@ -131,8 +159,40 @@ export function objective(s: GameState): { text: string; ids: string[] } {
 
 export function quests(s: GameState) {
   const f = s.flags
+  const boxes = ['vChest', 'fChest', 'mChest', 'cChest', 'tChest']
+  const j = s.journey
+  const current = landIds.filter(
+    (map) => map === s.map || j?.visited.includes(map) || (map === 'ridge' && f.dawn)
+  )
+  const entries = current.flatMap((map) => lands[map].quests(s))
+  if (j?.keepsake === 'whistle' && s.flags.net) {
+    entries.push({
+      name: '树皮下的箭头',
+      text: '迷雾森林 · 和同伴到树桩旁查看旧撤离标记',
+      done: !!f.forestWhistle
+    })
+  }
+  if (j?.story && storyUnlocked(s)) {
+    const place = { outpost: '雪线哨所', postroad: '废弃驿道', seabed: '海底驿站' }[STORY_MAP[j.story]]
+    entries.push({
+      name: '留给回家的人',
+      text: !j.evidence
+        ? '四人同行时回教堂查看谱架，前往' + place
+        : !j.record
+          ? '带上' + place + '的证据，去王城重听记录'
+          : j.relays.length < 2
+            ? '请两个不同地区的伙伴接力 · ' + j.relays.length + ' / 2'
+            : '回王城完成最后一棒',
+      done: j.ending === 'chorus'
+    })
+  }
   return [
-    { name: '失踪的晨钟', text: objective(s).text, done: s.completed },
+    ...entries,
+    {
+      name: '失踪的晨钟',
+      text: f.dawn ? '母子重逢，晨钟再响。' : objective(s).text,
+      done: s.completed || !!f.dawn
+    },
     {
       name: '小小的脚印',
       text: '迷雾森林 · 和' + roleName(s, recruit(s, 'net')) + '放下吊桥',
@@ -153,11 +213,8 @@ export function quests(s: GameState) {
     { name: '小小引路灯', text: f.mushroom ? '回村把萤蘑装进提灯' : '在迷雾森林采一株萤蘑', done: !!f.lamp },
     {
       name: '钟匠的馈赠',
-      text:
-        '寻找五张地图中藏起来的宝箱 · ' +
-        Object.values(POINTS).filter((x) => x.kind === 'chest' && f[x.id]).length +
-        ' / 5',
-      done: ['vChest', 'fChest', 'mChest', 'cChest', 'tChest'].every((id) => f[id])
+      text: '寻找五张地图中藏起来的宝箱 · ' + boxes.filter((id) => f[id]).length + ' / 5',
+      done: boxes.every((id) => f[id])
     }
   ]
 }
@@ -186,6 +243,11 @@ item('blade', '日轮剑', 'weapon', 10, 0, '剑盾战士 · 攻击 +10', 'hero'
 
 item('flour', '月麦粉', 'quest', 0, 0, '交给晨曦村的面包师')
 item('mushroom', '萤蘑', 'quest', 0, 0, '给村里的提灯带来一点微光')
+for (const map of landIds)
+  for (const item of lands[map].items || []) {
+    if (Object.hasOwn(ITEMS, item.id)) throw new Error('道具编号冲突：' + item.id)
+    ITEMS[item.id] = item
+  }
 export const SHOP = ['herb', 'tea', 'sword', 'bow', 'staff', 'wand', 'cape']
 
 export function skillsFor(s: GameState, actor: Role): Skill[] {
