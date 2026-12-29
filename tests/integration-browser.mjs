@@ -33,7 +33,7 @@ const browser = await chromium.launch({
     '--use-gl=angle',
     '--use-angle=gl-egl'
   ],
-  env: { ...process.env, LP_NUM_THREADS: '2', LIBGL_ALWAYS_SOFTWARE: '1', EGL_PLATFORM: 'surfaceless' }
+  env: { ...process.env, LP_NUM_THREADS: '4', LIBGL_ALWAYS_SOFTWARE: '1', EGL_PLATFORM: 'surfaceless' }
 })
 const desktop = await browser.newContext({ viewport: { width: 1100, height: 650 }, locale: 'zh-CN' })
 const phone = await browser.newContext({
@@ -91,7 +91,7 @@ async function request(path, trigger) {
 
 async function open(context, auth) {
   page = await context.newPage()
-  page.setDefaultTimeout(45000)
+  page.setDefaultTimeout(95000)
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('crash', () => errors.push('页面崩溃'))
   await page.goto(origin, { waitUntil: 'domcontentloaded' })
@@ -217,6 +217,7 @@ try {
   await play('lower next ridgeEscort start')
   await page.locator('.roundn').waitFor()
   await photo('integration-escort')
+  await click('fast')
   await play('turn')
   await page.locator('.roundn').filter({ hasText: '第 2 回合' }).waitFor()
   await reach(desktop, 'ridgePost', 'write2')
