@@ -23,6 +23,7 @@ export type Field = {
   loose?: boolean
   bow?: boolean
   stern?: boolean
+  arrowPin?: boolean
   high?: number
   low?: number
   chime?: number
@@ -320,12 +321,13 @@ export function extraSkills(s: GameState, role: Role): Skill[] {
         const rings: Options = []
         if (!f.bow) rings.push(['bow', '套首环'])
         if (!f.stern) rings.push(['stern', '套尾环'])
-        add('ring', '套缆环', '每轮只能系住一端，系好就能挡住该端的浪。', rings)
-        combo(
-          'towArrow',
-          '射向受浪端的缆环，套环并消浪。',
-          rings.filter(([id]) => id === waveEnd(f.threat))
-        )
+        add('ring', '套缆环', '每轮只能系住一端，可挡住该端本轮和后续的浪。', rings)
+        if (b.enemies[0].hp && !f.arrowPin)
+          combo(
+            'towArrow',
+            '套住受浪端，箭索顺带卡住下一次回卷。',
+            rings.filter(([id]) => id === waveEnd(f.threat))
+          )
       }
       if (waveEnd(f.threat)) add('rail', '压舷', '稳住受浪的一端，避免撞礁。')
       if (f.threat === '回卷') add('pawl', '别住棘轮', '防止浮标本轮收回横缆。')

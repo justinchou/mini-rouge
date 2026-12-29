@@ -46,7 +46,7 @@ export function forecastRegion(r: Scene) {
       break
     }
     case 'harborTow': {
-      const threat = !e.hp && phase === '回卷' ? '卷轴已停' : phase
+      const threat = phase !== '回卷' ? phase : !e.hp ? '卷轴已停' : f.arrowPin ? '箭索已卡住回卷' : phase
       r.mark(
         e,
         threat,
@@ -74,7 +74,14 @@ export function forecastRegion(r: Scene) {
           : f.progress === f.goal
             ? '已套齐，横缆松时可靠泊。'
             : '一轮可套一环。'
-      r.describe(status, guide + '浪打未系端时压舷；回卷时别住棘轮。', threat)
+      const guard = !e.hp
+        ? '卷轴已停。'
+        : f.arrowPin
+          ? '箭索能挡下次回卷。'
+          : f.progress === f.goal
+            ? '回卷时别住棘轮。'
+            : '回卷时别住棘轮，或提前用牵引箭套受浪端。'
+      r.describe(status, guide + (f.progress === f.goal ? '' : '浪打未系端时压舷。') + guard, threat)
       break
     }
     case 'groveRescue': {
@@ -190,6 +197,10 @@ function harbor(r: Round) {
     if (ring.target === 'bow') f.bow = true
     else f.stern = true
     f.progress++
+    if (ring.skill === 'towArrow' && e.hp) {
+      f.arrowPin = true
+      r.note('towArrow', '箭索穿过棘轮，能挡下一次回卷。')
+    }
   }
   const end = waveEnd(phase)
   if (phase === '飞钩') r.strike(e, 'hook')
@@ -197,6 +208,9 @@ function harbor(r: Round) {
     const wave = end === 'bow' ? 'bowWave' : 'sternWave'
     if (!f[end] && !r.action('rail')) r.miss(wave, phase + '撞礁')
     else r.blocked(wave)
+  } else if (phase === '回卷' && e.hp && f.arrowPin) {
+    f.arrowPin = false
+    r.note('rewind', '箭索挡住了回卷，随即松开。', e, true)
   } else if (phase === '回卷' && e.hp && !r.action('pawl')) {
     f.loose = false
     r.note('rewind', '横缆重新绷紧了，已系好的缆环仍在。')

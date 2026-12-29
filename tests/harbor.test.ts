@@ -185,7 +185,7 @@ function rescue(s: GameState, practice = false) {
     assert.equal(event?.partner, 'mage')
     play(s, '', 'towArrow')
     play(s, 'ring/stern')
-    play(s, 'pawl', 'dock')
+    play(s, 'dock')
   } else {
     play(s, 'lamp', 'loosen')
     play(s, 'mirror/west')
