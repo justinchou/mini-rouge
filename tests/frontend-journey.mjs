@@ -1,18 +1,11 @@
 import { strict as assert } from 'node:assert'
 import { chromium } from 'playwright-core'
-import { advance, initialState } from '../server/engine.ts'
-import { actor } from '../server/party.ts'
-import { checkpoint, unlockKeepsake } from '../server/journey.ts'
+import { advance } from '../server/engine.ts'
+import { samples } from './frontend-samples.mjs'
 
 // 载入固定节点，使用服务端引擎处理真实界面发出的命令。跨设备、存档和地图另有端到端测试。
-const s = initialState()
-s.party = ['hero', 'ranger', 'mage', 'healer'].map((id) => actor(id, 7))
-s.party[0].name = '星辰'
-s.flags = { named: true, gate: true, dragon: true }
-s.map = 'church'
-checkpoint(s, 'church')
-s.map = 'tower'
-s.completed = true
+const { sunrise, states } = samples()
+let s = sunrise
 const browser = await chromium.launch({
   executablePath: '/usr/bin/chromium',
   args: [
@@ -32,6 +25,7 @@ try {
     hasTouch: true,
     locale: 'zh-CN'
   })
+  page.setDefaultTimeout(60000)
   page.on('pageerror', (e) => {
     errors.push(String(e))
     console.error(String(e))
@@ -72,30 +66,33 @@ try {
   await click('continue')
   await action('atlas').waitFor()
   assert.ok(s.flags.dawn)
-  assert.equal(s.party[0].name, '星辰')
-  // 先构造确认终章前与送达后的两份记录，分开核对回看、节点重开与暂存。
-  const home = structuredClone(s)
-  delete home.legacy
-  delete home.version
-  delete home.plays
-  s.legacy.cleared = home
-  s.legacy.endings = ['watch', 'tide']
-  s.legacy.epilogues = { watch: ['值守结束。', '回信送达。'], tide: ['下一轮潮汐。'] }
-  s.journey.ending = 'watch'
-  unlockKeepsake(s, 'ticket')
-  unlockKeepsake(s, 'whistle')
-  ++s.version
-  await click('page:1')
+  assert.equal(s.party[0].name, '雨禾')
+  const version = s.version
+  s = states.get('road')
+  s.version = version + 1
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await action('page:1').waitFor()
+  for (let i = 1; i <= 6; i++) {
+    await click('page:' + i)
+    assert.equal(await page.locator('.letter p').textContent(), s.legacy.epilogues.road[i])
+  }
   await action('replay').waitFor()
   await photo('afterword')
-  await click('replay', 'node:church', 'job:mage', 'story:tide')
+  await click('replay', 'node:capital')
+  assert.match(await page.locator('#layer').innerText(), /唯一机芯待定/)
+  await click('node:finale')
+  assert.match(await page.locator('#layer').innerText(), /机芯已交给渡船/)
+  await click('node:church', 'job:mage', 'story:road')
   assert.equal(await action('gift:whistle').count(), 0)
   await page.locator('#replay [name=name]').fill('春风')
   await page.locator('#replay [type=submit]').tap()
   await action('depart').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('#replay [type=submit]').tap()
   assert.match(await page.locator('#layer').innerText(), /春风 · 魔法师/)
   assert.match(await page.locator('#layer').innerText(), /雷恩 · 剑盾战士/)
   for (const [width, height] of [
+    [1366, 768],
     [844, 390],
     [667, 375]
   ]) {
@@ -127,10 +124,10 @@ try {
   }
   await click('depart')
   await action('atlas').waitFor()
-  assert.equal(s.journey.story, 'tide')
+  assert.equal(s.journey.story, 'road')
   assert.deepEqual(
     s.party.map((a) => a.id),
-    ['mage', 'ranger', 'hero', 'healer']
+    ['mage', 'ranger', 'hero']
   )
   await click('pause', 'explore', 'switch')
   await page.locator('#layer .window').waitFor({ state: 'detached' })
@@ -139,8 +136,8 @@ try {
   await click('resume', 'switch')
   await page.locator('#layer .window').waitFor({ state: 'detached' })
   assert.equal(s.party[0].name, '春风')
-  assert.equal(s.journey.story, 'tide')
-  await click('pause', 'replay', 'job:healer', 'gift:ticket', 'gift:whistle')
+  assert.equal(s.journey.story, 'road')
+  await click('pause', 'replay', 'job:healer', 'gift:mirror', 'gift:none', 'gift:knot', 'gift:whistle')
   await page.locator('#replay [name=name]').fill('晨光')
   await page.locator('#replay [type=submit]').tap()
   await click('depart')
@@ -149,7 +146,7 @@ try {
   assert.equal(s.journey.keepsake, 'whistle')
   assert.equal(s.party.length, 1)
   assert.equal(s.party[0].name, '晨光')
-  assert.deepEqual(s.legacy.endings, ['watch', 'tide'])
+  assert.deepEqual(s.legacy.endings, ['road'])
   assert.deepEqual(errors, [])
   console.log('日出、末页、节点换职、双档恢复、纪念物互斥通过')
 } finally {

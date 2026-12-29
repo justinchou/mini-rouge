@@ -3,12 +3,17 @@ import { chromium } from 'playwright-core'
 import { advance, initialState } from '../server/engine.ts'
 import { actor } from '../server/party.ts'
 import { landPoints } from '../shared/lands/index.ts'
+import { samples } from './frontend-samples.mjs'
 
 // 组件检查在空白舞台测量真实界面，游戏引擎负责验证每一步、重放和确认。
 const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] })
 try {
   const page = await browser.newPage({ hasTouch: true, locale: 'zh-CN' })
-  page.on('pageerror', (e) => console.error(e.message))
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /<.*>|SVG/.test(m.text())) errors.push(m.text())
+  })
   page.on('response', (r) => {
     if (r.status() > 399) console.error(r.status(), r.url())
   })
@@ -23,8 +28,11 @@ try {
     import "/src/ui/journey.css"
     import "/src/ui/instruments.css"
     import {dialogue} from "/src/ui.ts"
+    import {adventureButtons,routeLog} from "/src/ui/journey.ts"
     import {atlas} from "/src/atlas.ts"
     window.renderPanel=dialogue
+    window.buttons=adventureButtons
+    window.log=routeLog
     window.renderMap=atlas`
     })
   )
@@ -42,12 +50,119 @@ try {
     await page.screenshot({ path: 'local-docs/' + file + '.png' })
   }
   const action = (id) => page.locator(`[data-do="${id}"]`)
+  const { panels, states, locks } = samples()
+  for (const [name, s] of locks) {
+    const controls = await page.evaluate((s) => window.buttons(s), s)
+    if (name.startsWith('首章') || name === '次日走动') assert.match(controls, /restart/, name)
+    else if (name === '后日谈') assert.match(controls, /replay/, name)
+    else assert.equal(controls, '', name)
+  }
+  console.log('重开与切换入口', [...locks.keys()].join('、'))
+  const trial = (key, ...actions) => {
+    const s = structuredClone(states.get(key))
+    for (const id of actions) {
+      const action =
+        id === 'close' || id === 'next'
+          ? { type: id }
+          : s.panel
+            ? { type: 'choose', id }
+            : { type: 'interact', id }
+      advance(s, action)
+      if (s.panel) panels.push([structuredClone(s), id])
+    }
+  }
+  trial('saltWind:start', 'close', 'saltPractice', 'turn', 'north', 'hammer', 'brace1')
+  trial(
+    'saltHook:confirmStation',
+    'close',
+    'saltDoor',
+    'enter',
+    'saltLiang',
+    'tickets',
+    'next',
+    'saltCurtain',
+    'leave',
+    'saltTickets',
+    'right',
+    'cup',
+    'swap',
+    'switch',
+    'stamp'
+  )
+  trial('saltPoles:long', 'short')
+  trial('summitModel:plank', 'fixed', 'lift')
+  trial('capitalWell:col3', 'col1', 'row2', 'col2', 'again')
+  trial(
+    'seabedModel:side',
+    'drain',
+    'gate',
+    'drain',
+    'gate',
+    'drain',
+    'reset',
+    'drain',
+    'gate',
+    'drain',
+    'gate',
+    'flush'
+  )
+  trial('seabedTracks:a', 'stack', 'play', 'stack', 'play', 'b', 'keep')
+  for (const [key, flags] of [
+    ['capitalFerry:leave', ['finale']],
+    ['capitalDesk:confirmFerry', ['core']],
+    ['saltHook:confirmStation', ['choices', 'salt']]
+  ]) {
+    const s = structuredClone(states.get(key))
+    const value = () => flags.reduce((obj, key) => obj[key], s.journey)
+    assert.equal(value(), undefined)
+    advance(s, { type: 'choose', id: 'back' })
+    assert.ok(s.panel.canClose)
+    advance(s, { type: 'close' })
+    assert.equal(value(), undefined)
+  }
   for (const [width, height] of [
     [667, 375],
     [844, 390],
     [1366, 768]
   ]) {
     await page.setViewportSize({ width, height })
+    const report = await page.evaluate((panels) => {
+      const host = document.getElementById('ui')
+      const failures = [],
+        clips = []
+      let count = 0
+      const points = new Set()
+      for (const [s, last] of panels) {
+        const p = s.panel
+        host.innerHTML = window.renderPanel(s, last)
+        const panel = host.querySelector('.dialog.illustrated')
+        if (!panel) continue
+        count++
+        points.add(p.point)
+        const name = [p.point, p.step, last].join(':')
+        const labels = [...panel.querySelectorAll('.choice')].map((el) => el.dataset.do)
+        if (labels.join('/') !== p.choices.map((c) => 'choose:' + c.id).join('/'))
+          failures.push([name, labels])
+        if (panel.scrollWidth > panel.clientWidth + 1) failures.push([name, '横向溢出', panel.scrollWidth])
+        if (panel.scrollHeight > panel.clientHeight + 1)
+          clips.push([name, panel.scrollHeight, panel.clientHeight])
+        for (const svg of panel.querySelectorAll('.etching')) {
+          const b = svg.getBBox()
+          if (b.x < -1 || b.x + b.width > 361 || b.y < -5 || b.y + b.height > svg.viewBox.baseVal.height + 4)
+            failures.push([name, '画面越界', b.x, b.y, b.width, b.height])
+        }
+      }
+      host.innerHTML = ''
+      return { count, total: panels.length, points: points.size, failures, clips }
+    }, panels)
+    console.log(width, JSON.stringify(report))
+    assert.deepEqual(report.failures, [])
+    assert.deepEqual(report.clips, [])
+    for (const [key, s] of states) {
+      if (!s.panel) continue
+      await page.evaluate((s) => (document.getElementById('ui').innerHTML = window.renderPanel(s, '')), s)
+      await shot(key.split(':')[0] + '-' + width)
+    }
     const s = initialState()
     s.party = ['hero', 'ranger', 'mage', 'healer'].map((id) => actor(id, 9))
     s.map = 'ridge'
@@ -129,6 +244,15 @@ try {
     assert.equal(orphans, false, '帆向和首尾灯号应同一行')
     assert.equal(await page.locator('.boats [aria-label="直帆朝东，尾灯亮"]').count(), 1)
     await panel({ type: 'close' })
+    s.puzzle.harborWindow = 2
+    await visit('harborFlag')
+    await choose('replay')
+    assert.equal(await page.locator('.boats [aria-label="直帆朝西，尾灯亮"]').count(), 1)
+    await choose('second')
+    assert.equal(await page.locator('.boats [aria-label="斜帆朝西，首灯亮"]').count(), 1)
+    assert.equal(await page.locator('.boats [aria-label="直帆朝东，首灯亮"]').count(), 1)
+    await choose('compare')
+    await panel({ type: 'close' })
     await visit('harborLens')
     await choose('ship')
     await shot('lens-' + width)
@@ -208,6 +332,7 @@ try {
     await page.locator('#layer').evaluate((el) => el.replaceChildren())
     console.log(width, height, '回铃、反问、掉头、撤回、永久抉择、林海承重与排演、肩铃和回访地图验证通过')
   }
+  assert.deepEqual(errors, [])
 } finally {
   await browser.close()
 }
