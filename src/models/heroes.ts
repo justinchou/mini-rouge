@@ -1022,6 +1022,19 @@ function scepter(m: Sculpt, look: ActorLook, healer: boolean) {
       m.res(12),
       2
     )
+  // 杖首的金箍沿握柄轴线包进日轮或晶托，近看也保留榫接。
+  m.sweep(
+    gold,
+    F.Brass,
+    [
+      socket(0.595, 0.021),
+      socket(0.632, 0.031),
+      [x - 0.021, 1.317, z - 0.005, 0.035],
+      [x - 0.01, 1.35, z, 0.019]
+    ],
+    m.res(14),
+    3
+  )
   if (healer) {
     m.ring(light, F.Brass, [x, y, z], 0.12, 0.125, 0.019)
     sun(m, [x, y, z], 0.105)

@@ -179,7 +179,17 @@ export function portrait(m: Sculpt, role: string) {
     const z = depth(x, y, 0.23 - 0.002 * t * t - 0.005 * (1 - t * t))
     return [x, y, z + 0.002, 0.0014 + 0.0027 * (1 - t * t)] as Knot
   })
-  m.sweep(0x883b36, F.Clay, mouth, 6)
+  // 嘴角与唇中分别着权，静态线条仍按各职业原本的笑意。
+  m.joint('Lip', 'Jaw', [0, 1.231, 0.241])
+  for (const s of sides) {
+    const [x, y, z] = mouth[s < 0 ? 0 : 16]
+    m.joint('Lip' + side(s), 'Jaw', [x, y, z])
+  }
+  m.sweep(0x883b36, F.Clay, mouth, 6, 1, 1, [1, 0, 0], (t) => [
+    'Lip',
+    t < 0.5 ? 'LipR' : 'LipL',
+    (2 * t - 1) ** 2
+  ])
   m.sweep(
     0xef9263,
     F.Skin,
@@ -237,6 +247,22 @@ export function portrait(m: Sculpt, role: string) {
       0.022,
       mage ? 0xac4ec0 : ranger ? 0x319677 : priest ? 0x4097ce : 0xa85922,
       mage ? 0.154 : ranger ? 0.011 : priest ? -0.084 : 0.025
+    )
+    // 闭目时用沿眼窝的睑线替代角膜与虹膜。睁眼时收进脸内。
+    const yEye = mage ? 1.369 : 1.359
+    m.joint('Shut' + suffix, 'Head', [s * 0.112, yEye, 0.219])
+    m.bone = 'Shut' + suffix
+    m.sweep(
+      ink,
+      F.Clay,
+      range(15).map((i) => {
+        const u = i / 7 - 1
+        const x = s * ((ranger ? 0.117 : mage ? 0.107 : 0.112) + u * 0.062)
+        const y = yEye + 0.011 * (1 - u * u)
+        const z = depth(x, y, -0.002 + 0.249 * sqrt(1 - (x / 0.264) ** 2))
+        return [x, y, z - 0.068, 0.001 + 0.005 * (1 - u * u)] as Knot
+      }),
+      m.res(9, 5)
     )
     m.joint('Brow' + suffix, 'Head', [0.112 * s, 1.461, 0.224])
     m.bone = 'Brow' + suffix
