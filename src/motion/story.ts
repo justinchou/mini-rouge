@@ -49,6 +49,7 @@ type Beat =
   | 'Signal'
   | 'Duck'
   | 'Breakfast'
+  | 'Peek'
   | 'Call'
   | 'Guide'
 export type Moment = { key: Beat; peer?: Pawn; t: number }
@@ -94,6 +95,7 @@ export function directStory(s: GameState, pawns: Map<string, Pawn>, before?: Gam
     child = 'Guide'
   else if (id === 'seal' && step >= 3) lead = 'Open'
   else if (before && s.flags.ridgePaw && !before.flags.ridgePaw) child = 'Paw'
+  else if (id === 'ridgeBreakfast') child = 'Peek'
   else if (before && action && action.type === 'choose') {
     const choices: Record<string, Beat> = {
       stamp: 'Stamp',
@@ -129,16 +131,22 @@ export function directStory(s: GameState, pawns: Map<string, Pawn>, before?: Gam
   bell?.act(ring, mother, !before)
 }
 
-// 向下看手，再对视。停顿后幼龙向前迈最后半步。
+// 铜片贴耳后，手与头同步撤开，留出幼龙眨眼回望的间隙。
+const listen = (t: number) => 1 - ramp(t, 1.27, 1.78)
+
 function companion(body: Body, { key, t }: Moment, clock: number) {
-  dragon(body, 'Idle', 0.175 + 0.024 * sin(clock * 2), clock, false)
+  const taste = key === 'Breakfast' ? 0.5 - 0.5 * Math.cos(5 * t) : 0
+  const blink = key === 'Meet' ? pulse(t, 1.59, 1.74, 1.8, 1.95) : 0.7 * taste ** 5
+  dragon(body, 'Idle', 0.175 + 0.024 * sin(clock * 2), clock, false, blink)
   const b = body.b,
     mother = body.look.id === 'mother'
   if (key === 'Breakfast') {
-    const reach = 0.5 - 0.5 * Math.cos(5 * t)
-    b.Head.rotation.x += 0.062 * reach
-    b.Jaw.rotation.x += 0.091 * reach
-    for (const s of sides) b['Lid' + s].scale.y *= 1 - 0.7 * reach ** 5
+    b.Head.rotation.x += 0.062 * taste
+    b.Jaw.rotation.x += 0.091 * taste
+  } else if (key === 'Peek') {
+    b.Head.rotation.x -= 0.36 + 0.062 * sin(t * 3)
+    b.Head.rotation.y += 0.22
+    if (b.Token) b.Token.rotation.y -= 0.46 + 0.18 * sin(t * 4)
   } else if (key === 'Guide' || key === 'Call') {
     const flying = key === 'Guide'
     const cry = pulse(t, 0.25, 0.57, 0.62, 0.85) + pulse(t, 0.88, 1.13, 1.21, 1.38)
@@ -208,11 +216,17 @@ function companion(body: Body, { key, t }: Moment, clock: number) {
       : close
         ? 0.185 + 0.514 * ramp(t, 0.15, 1.23)
         : key === 'Meet'
-          ? 0.192 + 0.23 * ramp(t, 0, 0.69)
+          ? 0.192 + 0.23 * ramp(t, 0, 0.69) * listen(t)
           : 0.217 * ramp(t, 0.81, 1.51)
     b.Root.position.z += approach
     b.Root.position.x -= 0.073 * approach
-    const turn = hand ? 1 : close ? ramp(t, 0.07, 1.1) : key === 'Meet' ? -0.58 * ramp(t, 0.07, 0.74) : 0
+    const turn = hand
+      ? 1
+      : close
+        ? ramp(t, 0.07, 1.1)
+        : key === 'Meet'
+          ? -0.58 * ramp(t, 0.07, 0.74) * listen(t)
+          : 0
     b.Head.rotation.set(0.011 + 0.159 * glance - 0.34 * turn, -0.115 + 1.07 * turn, -0.015 - 0.065 * glance)
     b.FootL.rotation.x -= 0.36 * pulse(t, 0.32, 0.61, 0.68, 1.02)
     b.HindR.rotation.x -= 0.21 * pulse(t, 0.64, 0.76, 0.93, 1.24)
@@ -224,14 +238,10 @@ function companion(body: Body, { key, t }: Moment, clock: number) {
     }
     if (hand && b.Token) {
       const hold = key === 'Nuzzle' ? 1 - ramp(t, 0.09, 0.58) : key === 'Print' ? ramp(t, 0.13, 0.64) : 0
-      worldRotation(b.Token, -0.38, PI + 0.13 * sin(t * 5), 0, hold)
+      worldRotation(b.Token, 0.19, PI + 0.13 * sin(t * 5), 0, key === 'Nuzzle' ? hold : 1)
       b.Token.position.y += 0.09 * hold
       b.Token.position.z += 0.029 * hold
       b.Token.scale.setScalar(1 + 0.42 * hold)
-    }
-    if (key === 'Meet') {
-      const shut = pulse(t, 0.91, 1.09, 1.16, 1.43)
-      for (const s of sides) b['Lid' + s].scale.y *= 1 - 0.94 * shut
     }
   }
 }
@@ -242,7 +252,8 @@ function kneel(body: Body, { key, t, peer }: Moment, clock: number) {
   const crouch = key === 'Kneel' ? ramp(t, 0, 0.67) : 1
   const meet = key === 'Palm' || key === 'Offer'
   const whisper = meet && !peer?.freed
-  const reach = meet ? ramp(t, 0.16, 1.12) : 0
+  const hold = whisper ? listen(t) : 1
+  const reach = meet ? ramp(t, 0.16, 1.12) * hold : 0
   const ring = key === 'Ring' ? pulse(t, 0, 0.23, 0.24, 0.5) + pulse(t, 0.79, 1.05, 1.06, 1.34) : 0
   plant(
     b,
@@ -281,8 +292,8 @@ function kneel(body: Body, { key, t, peer }: Moment, clock: number) {
         : key === 'Palm'
           ? peer.anchor('Token')
           : whisper
-            ? peer.anchor('EyeL', 0.212, -0.017, -0.402)
-            : peer.anchor('Torso', 0, 0.002, 1.106)
+            ? peer.anchor('EarL')
+            : peer.anchor('Torso', 0.065, 0.002, 1.162)
     if (key === 'Ring') {
       b.Torso.rotation.y += 0.72 * ring
       handHeight(body, new T.Vector3(), to.y - 0.058, ring)
@@ -290,7 +301,7 @@ function kneel(body: Body, { key, t, peer }: Moment, clock: number) {
     worldRotation(b.GripR, 0, PI / 2, PI / 2, crouch)
     const palm = b.GripR.localToWorld(new T.Vector3(0.058, 0.003, 0.094))
     const diff = body.mesh.worldToLocal(to).sub(body.mesh.worldToLocal(palm))
-    const weight = key === 'Ring' ? ring : ramp(t, 0.53, 1.15)
+    const weight = key === 'Ring' ? ring : ramp(t, 0.53, 1.15) * hold
     b.Torso.position.y += T.MathUtils.clamp(diff.y, -0.062, 0.06) * weight
     b.Root.position.addScaledVector(
       diff.setY(0).clampLength(0, whisper || key === 'Ring' ? 0.497 : 0.357),
@@ -299,10 +310,10 @@ function kneel(body: Body, { key, t, peer }: Moment, clock: number) {
     b.Finger0R.rotation.x += 0.23 * weight
   }
   if (meet && b.Token) {
-    const center = b.GripR.localToWorld(new T.Vector3(0.058, 0.003, 0.094))
+    const lift = whisper ? 1 - ramp(t, 0.57, 1.1) * hold : 1
+    const center = b.GripR.localToWorld(new T.Vector3(0.058 + 0.075 * lift, 0.003, 0.094))
     follow(b.Token, center, ramp(t, 0, 0.48))
-    worldRotation(b.Token, -0.38, PI * ramp(t, 0.34, 1.13), -0.16)
-    b.Token.scale.setScalar(1 + 0.31 * reach)
+    worldRotation(b.Token, 0.19, PI * ramp(t, 0.34, 1.13), -0.16)
   }
 }
 
@@ -334,7 +345,15 @@ export function scenePose(body: Body, m: Moment, clock: number) {
   } else if (key === 'Open') {
     const b = body.sample('Idle', 0.173)
     b.Head.rotation.x += 0.31
-    if (b.Token) b.Token.rotation.y += PI * pulse(t, 0, 0.57, 1.25, 2)
+    if (b.Token) {
+      const hold = ramp(t, 0, 0.52)
+      b.ArmR.rotation.set(-0.64, 0.42, -0.05)
+      b.ElbowR.rotation.x = -0.81
+      handHeight(body, new T.Vector3(), 0.872, 1)
+      worldRotation(b.GripR, 0, 0.8, PI / 2)
+      follow(b.Token, b.GripR.localToWorld(new T.Vector3(0.137, 0.003, 0.078)), hold)
+      worldRotation(b.Token, -0.27, 0.3 + PI * pulse(t, 0.31, 0.74, 1.25, 1.91), -0.11, hold)
+    }
   } else if (key === 'Release') kneel(body, { key: 'Palm', t: Math.max(0, 1.16 - t * 1.49), peer }, clock)
   else if (['Kneel', 'Ring', 'Offer', 'Palm'].includes(key)) kneel(body, m, clock)
   else {

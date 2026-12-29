@@ -73,7 +73,7 @@ export function face(b: Bones, t: number, look: number, effort = 0, closed = 0) 
     const shut = b['Shut' + s]
     if (shut) {
       const amount = Number(Math.max(blink, closed) > 0.48)
-      b['Lid' + s].position.z -= 0.093 * amount
+      b['Lid' + s].position.z -= (b.WingL ? 0.151 : 0.093) * amount
       shut.position.z += 0.072 * amount
       b['Eye' + s].position.x += 0.0027 * look
       b['Eye' + s].position.z += 0.0008 - k * 0.0013 * look

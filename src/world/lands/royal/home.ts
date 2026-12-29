@@ -228,7 +228,7 @@ export function home(g: Garden): Terrain {
           ? shot([6.841, 1.59, 7.299], [7.64, 0.735, 5.295], 37)
           : shot([5.19, 3.789, 10.71], [5.7, 0.984, 4.18], 40)
       if (s.panel?.point === 'summitPalm' && s.puzzle.summitPalm)
-        return shot([-2.812, 0.773, 2.48], [-3.079, 0.815, 0.425], 33)
+        return shot([-2.812, 0.773, 2.48], [-3.079, 0.776, 0.425], 35)
       if (s.panel?.point === 'summitAside' && s.flags.summitDoor) return delivery
       if (s.panel?.point === 'summitAside' && s.flags.summitPalm && !s.puzzle.summitDoor)
         return shot([-4.261, 1.37, 0.019], [-3.682, 0.096, -1.516], 34)

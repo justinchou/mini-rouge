@@ -2,12 +2,13 @@ import * as T from 'three'
 import { Body, plant, foot, face, curl, follow, pulse, sides, ramp, sin, cos, PI } from './body'
 import { operate, tasks } from './tasks'
 
-export function dragon(body: Body, key: string, p: number, t: number, bound: boolean) {
+export function dragon(body: Body, key: string, p: number, t: number, bound: boolean, blink = 0) {
   const ready = key === 'Ready'
   const b = body.sample(key, ready ? 0.52 + 0.15 * sin(t * 5) : p)
   const recoil = key === 'Relief' ? sin(PI * p) : 0
   const effort = ready ? 0.72 : key === 'Charge' || key === 'Attack' ? sin(p * PI) : 0
-  face(b, t, 0.78 * sin(t * 1.83), effort, recoil * 0.83)
+  const gaze = t + (body.look.id === 'mother' ? 1.29 : 0.42)
+  face(b, gaze, 0.78 * sin(t * 1.83), effort, Math.max(blink, recoil * 0.83))
   b.Jaw.rotation.x += 0.18 * effort
   b.TailMid.rotation.y = 0.22 * sin(t * 2.9 - 0.41) + effort * 0.47
   b.TailTip.rotation.y = 0.32 * sin(t * 2.9 - 1.13) + effort * 0.29

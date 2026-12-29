@@ -186,6 +186,22 @@ function face(m: Sculpt, mother: boolean) {
       mother ? 0.198 : -0.273,
       true
     )
+    m.joint('Ear' + k, 'Head', p(0.615, 1.158, 0.758))
+    // 合眼时眼球退回眼眶，闭合线要贴着面颊的弧度。
+    m.joint('Shut' + k, 'Head', p(0.312, 1.175, 1.16))
+    m.bone = 'Shut' + k
+    m.sweep(
+      0x16363c,
+      F.Clay,
+      range(11).map((i) => {
+        const u = i / 5 - 1
+        const x = 0.307 + 0.131 * u
+        const w = x / 0.607
+        const z = 0.696 + (0.523 + 0.109 * w) * sqrt(1 - w * w)
+        return knot(x, 1.146 + 0.036 * u * u, z + 0.009 - 0.072, 0.013 - 0.01 * u * u)
+      }),
+      6
+    )
     m.joint('Brow' + k, 'Head', p(0.316, 1.343, 1.158))
     m.bone = 'Brow' + k
     m.sweep(
@@ -547,15 +563,30 @@ function wing(m: Sculpt, s: number, mother: boolean) {
   }
 }
 
-export function dragon(m: Sculpt, look: ActorLook) {
+export function dragon(m: Sculpt, look: ActorLook, withBell = true) {
   const mother = look.id === 'mother'
   if (look.id !== 'bell') {
     body(m, mother)
     for (const s of sides) wing(m, s, mother)
     face(m, mother)
-    if (!mother && look.keepsake === 'full') token(m, [0, 0.575, 0.894], true)
+    if (!mother && look.keepsake === 'full') {
+      m.bone = 'Torso'
+      for (const s of sides)
+        m.line(
+          0x974734,
+          F.Hide,
+          [
+            [s * 0.321, 0.812, 0.544],
+            [s * 0.289, 0.72, 0.807],
+            [s * 0.176, 0.646, 0.899],
+            [s * 0.067, 0.617, 0.952]
+          ],
+          0.016
+        )
+      token(m, [0, 0.56, 0.954], true, false)
+    }
   }
-  if (!mother) bell(m, look.id === 'bell')
+  if (!mother && withBell) bell(m, look.id === 'bell')
 }
 
 function cable(m: Sculpt, path: Point[], twists: number, r: number, skin?: (t: number) => Weight) {

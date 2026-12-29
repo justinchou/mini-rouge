@@ -1106,36 +1106,52 @@ function scepter(m: Sculpt, look: ActorLook, healer: boolean) {
   }
 }
 
-export function token(m: Sculpt, center: Point, full: boolean) {
+export function token(m: Sculpt, center: Point, full: boolean, socket = true) {
   const [x, y, z] = center
-  const pts: Point[] = [
-    [x - 0.062, y + 0.033, z],
-    [x + 0.054, y + 0.033, z],
-    [x + 0.01, y - 0.062, z],
-    [x - 0.062, y + 0.033, z]
+  const edge = (r: number, depth: number): Point[] => [
+    [x - r, y + r * 0.58, z + depth],
+    [x + r * 0.31, y + r * 0.58, z + depth],
+    [x + r * 0.5, y + r * 0.38, z + depth],
+    [x + r * 0.82, y + r * 0.58, z + depth],
+    [x + r, y + r * 0.58, z + depth],
+    [x + r * 0.09, y - r, z + depth],
+    [x - r, y + r * 0.58, z + depth]
   ]
   m.bone = 'Torso'
-  m.line(gold, F.Brass, pts, 0.011)
+  if (socket) m.line(gold, F.Brass, edge(0.103, -0.011), 0.01)
   if (!full) return
   m.joint('Token', 'Torso', center)
   m.bone = 'Token'
-  m.surface(0xc6763e, F.Brass, 3, 2, (u, v) => {
-    const [a, b] = pts[Math.round(u * 3)]
-    return { p: [mix(a, x, v), mix(b, y, v), z + v * 0.009] }
+  // 翻片时能看到铜边的厚度。太阳与手印分别贴在两面，随掌心一同移动。
+  const pts = edge(0.094, 0)
+  m.line(light, F.Brass, pts, 0.009)
+  m.surface(0xcf7238, F.Brass, pts.length - 1, 3, (u, v) => {
+    const [a, b] = pts[Math.round(u * (pts.length - 1))]
+    const d = v < 0.5 ? 0.009 : -0.009
+    return { p: v === 0 || v === 1 ? [x, y, z + d] : [a, b, z + d] }
   })
-  sun(m, [x, y, z + 0.016], 0.03)
-  m.oval(leather, F.Hide, [x, y - 0.004, z], [0.012, 0.013, 0.003])
-  for (let i = 0; i < 5; i++) {
-    const a = (i - 2) * 0.58
-    m.oval(leather, F.Hide, [x + 0.018 * sin(a), y + 0.018 * cos(a), z], [0.003, 0.007, 0.003], 6)
+  sun(m, [x, y + 0.003, z + 0.013], 0.043)
+  m.oval(ink, F.Enamel, [x, y - 0.009, z - 0.01], [0.022, 0.024, 0.004])
+  for (let i = 0; i < 4; i++) {
+    const dx = (i - 1.5) * 0.012
+    m.oval(ink, F.Enamel, [x + dx, y + 0.017, z - 0.01], [0.005, 0.02 - 0.32 * abs(dx), 0.004], 8)
   }
+  m.line(
+    ink,
+    F.Enamel,
+    [
+      [x + 0.015, y - 0.012, z - 0.01],
+      [x + 0.034, y + 0.006, z - 0.01]
+    ],
+    0.006
+  )
   m.bone = 'Torso'
 }
 
 function travelGear(m: Sculpt, look: ActorLook) {
   m.bone = 'Torso'
   if (look.lead) {
-    if (look.keepsake) token(m, [0.151, 0.64, 0.19], look.keepsake === 'full')
+    if (look.keepsake) token(m, [0.145, 0.625, 0.185], look.keepsake === 'full')
   } else if (look.kind === 'mage') {
     m.loft(
       0x6e373e,
