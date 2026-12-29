@@ -247,7 +247,11 @@ export function turn(s: GameState, moves: Move[]) {
       if (skill === 'lightning') e.armor = 0
       ev.armorAfter = e.armor
       const def =
-        magic || (skill === 'arrow' && skilled) ? 0 : skill === 'slash' ? Math.floor(e.armor / 2) : e.armor
+        magic || b.field?.exposed || (skill === 'arrow' && skilled)
+          ? 0
+          : skill === 'slash'
+            ? Math.floor(e.armor / 2)
+            : e.armor
       let n = Math.max(2, Math.round(a.atk * mult) - def)
       if (skill === 'attack' && b.field?.paper) {
         n = Math.floor(n / 2)
@@ -268,7 +272,7 @@ export function turn(s: GameState, moves: Move[]) {
       return events
     }
   }
-  const strike = (e: Enemy, skill: string) => {
+  const strike = (e: Enemy, skill: string, victims?: Actor[]) => {
     if (e.hp <= 0) return
     const power = fights[b.id].pack[b.enemies.indexOf(e)][4]
     if (!power) return
@@ -302,7 +306,8 @@ export function turn(s: GameState, moves: Move[]) {
           n
       })
     }
-    if (e.target === 'all') battleOrder(s).forEach(attack)
+    if (victims) victims.forEach(attack)
+    else if (e.target === 'all') battleOrder(s).forEach(attack)
     else {
       const victim = s.party.find((p) => p.id === e.target && p.hp > 0) ?? targets(s, e)[0]
       if (victim) attack(victim)

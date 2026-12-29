@@ -54,7 +54,7 @@ export class Round extends Scene {
     s: GameState,
     readonly moves: Move[],
     readonly events: BattleEvent[],
-    readonly strike: (e: Enemy, skill: string) => void
+    readonly strike: (e: Enemy, skill: string, victims?: Actor[]) => void
   ) {
     super(s)
     this.f.note = ''

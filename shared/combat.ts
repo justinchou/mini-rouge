@@ -16,6 +16,18 @@ export type Field = {
   pull?: number
   ally?: boolean
   paper?: boolean
+  interrupted?: boolean
+  exposed?: boolean
+  lamp?: boolean
+  loose?: boolean
+  bow?: boolean
+  stern?: boolean
+  high?: number
+  low?: number
+  chime?: number
+  stakes?: number[]
+  shadeUsed?: boolean
+  forked?: boolean
 }
 
 export function orderFor(s: GameState, moves: Move[], role: Role) {
@@ -62,6 +74,12 @@ export function planHint(s: GameState, moves: Move[]) {
     ].join(' · ')
   }
   const ids = moves.map((m) => m.skill)
+  for (const group of [
+    ['steady', 'haul', 'stake'],
+    ['ring', 'towArrow'],
+    ['mirror', 'mist']
+  ])
+    if (ids.filter((id) => group.includes(id)).length > 1) return '同一轮只能推进一次，将按阵型顺序结算'
   const duplicates = moves.find(
     (m, i) => ids.indexOf(m.skill) < i && extraSkills(s, m.actor).some((a) => a.id === m.skill)
   )
@@ -69,6 +87,12 @@ export function planHint(s: GameState, moves: Move[]) {
 }
 
 type Options = [string, string][]
+export const stakes: Options = [
+  ['west', '西背'],
+  ['north', '北角'],
+  ['south', '南角']
+]
+export const windIndex = (round: number) => (round - 1) % OBJECTIVES.saltWind.wind.length
 export function extraSkills(s: GameState, role: Role): Skill[] {
   const b = s.battle
   const f = b?.field
@@ -82,7 +106,7 @@ export function extraSkills(s: GameState, role: Role): Skill[] {
   }
   const combo = (id: keyof typeof ACTIONS, description: string, options?: Options) => {
     const spec = ACTIONS[id]
-    if (spec.actor !== role || (!options?.length && options)) return
+    if (spec.actor !== role || options?.length === 0) return
     if (
       (id === 'steady' && !s.flags.ridgeAnchor) ||
       (id === 'towArrow' && !s.flags.ridgeArrow) ||
@@ -101,6 +125,75 @@ export function extraSkills(s: GameState, role: Role): Skill[] {
   }
 
   switch (f.id) {
+    case 'harborCrab':
+      if (f.threat === '卷帆') add('cutSail', '打断卷帆', '用短桨挑开缆绳，让下次绷索落空。')
+      else if (!f.interrupted) add('slacken', '放绳', '松开缆盘，救下被拉住的队员。')
+      break
+    case 'grovePounce':
+      if (f.threat === '蓄跳') add('branch', '击落悬枝', '提前摇落猞猁，下轮无法飞扑。')
+      break
+    case 'saltHerd':
+      if (f.threat === '直冲') add('lure', '牵制', '从侧面引开驮兽，护住整列队员。')
+      break
+    case 'harborTow': {
+      if (!f.seen) {
+        if (f.lamp)
+          add('mirror', '请阿澜转镜', '照定真船后，下轮可系缆环。', [
+            ['east', '照东槽'],
+            ['west', '照西礁']
+          ])
+        else add('lamp', '举灯', '举起手灯，下一轮请阿澜转镜。')
+        combo('mist', '与魔法师合力照定东槽，当轮放松横缆。')
+      }
+      if (!f.loose) add('loosen', '放逆缆', '持续松缆，回卷会收紧横缆。')
+      if (f.seen && f.loose && f.progress < f.goal) {
+        const rings: Options = []
+        if (!f.bow) rings.push(['bow', '套首环'])
+        if (!f.stern) rings.push(['stern', '套尾环'])
+        add('ring', '套缆环', '每轮只能系住一端，系好就能挡住该端的浪。', rings)
+        combo(
+          'towArrow',
+          '射向受浪端的缆环，套环并消浪。',
+          rings.filter(([id]) => id === waveEnd(f.threat))
+        )
+      }
+      if (waveEnd(f.threat)) add('rail', '压舷', '稳住受浪的一端，避免撞礁。')
+      if (f.threat === '回卷') add('pawl', '别住棘轮', '防止浮标本轮收回横缆。')
+      if (f.progress === f.goal) add('dock', '靠泊', '靠泊时横缆必须仍然松开。')
+      break
+    }
+    case 'groveRescue': {
+      const lines: Options = []
+      if (f.high! < OBJECTIVES.groveRescue.steps) lines.push(['high', '高索 · 采药姐妹'])
+      if (f.low! < OBJECTIVES.groveRescue.steps)
+        lines.push(['low', f.progress === 2 ? '低索 · 老陶' : '低索 · 炭工'])
+      add('haul', '收索', '两索共用一次行程，收一格。', lines)
+      add('brace', '扶索', '本轮保护一条索上的乘客。', lines)
+      combo('steady', '与游侠合力收一格，同时护住该索。', lines)
+      if (f.threat === '锁轮') add('cog', '拨齿', '松开棘轮，本轮可以收索。')
+      break
+    }
+    case 'saltWind': {
+      const loose = stakes.filter((_, i) => !f.stakes![i])
+      add(
+        'hammer',
+        '落锤',
+        '锁定一根上轮就位的桩，风吹不动。',
+        stakes.filter((_, i) => f.stakes![i] === 1)
+      )
+      add('stake', '扶桩', '每轮扶一根松桩，下轮可落锤。', loose)
+      combo('steady', '与游侠扶起一根松桩，同时压脚。', loose)
+      if (f.progress < f.goal) add('foot', '压脚', '压住本轮迎风一桩。', [stakes[windIndex(b.round)]])
+      if (f.threat.includes('沙袭')) add('shade', '护灯', '合上灯罩挡沙。')
+      if (f.progress === f.goal) {
+        add('lift', '掀外帘', '请朔托梁或把梁架在叉口后掀帘。')
+        if (!f.forked) {
+          add('beam', '请朔托梁', '与掀帘者配合，本轮打开入口。')
+          if (s.party.filter((p) => p.hp).length === 1) add('fork', '架进叉口', '固定横梁，下轮独自掀帘。')
+        }
+      }
+      break
+    }
     case 'ridgeRivets': {
       add('press', '压板', '固定一块桥板，每轮上限一块。第三块钉好立即完工。')
       const machine = b.enemies[(b.round - 1) % 2]
@@ -119,4 +212,8 @@ export function extraSkills(s: GameState, role: Role): Skill[] {
       break
   }
   return result
+}
+
+export function waveEnd(threat: string) {
+  return threat === '首浪' ? 'bow' : threat === '尾浪' ? 'stern' : undefined
 }

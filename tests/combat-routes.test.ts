@@ -215,3 +215,173 @@ test('失利时先拦后判到岸，重试恢复战前药品与棘齿轮，临�
   assert.ok(d.flags.ridgeAnchor)
   assert.ok(!d.flags.ridgeEscort)
 })
+
+test('三地野兽 · 预告目标、放绳与落枝、掩护和同列命中', () => {
+  const crab = encounter('harborCrab')
+  const mark = crab.battle!.enemies[0].target
+  play(crab)
+  assert.equal(crab.battle!.enemies[0].target, mark)
+  assert.ok(!play(crab, 'slacken').some((e) => e.hp < 0))
+  play(crab, 'cutSail')
+  assert.ok(!play(crab).some((e) => e.hp < 0))
+  const lynx = encounter('grovePounce')
+  assert.equal(lynx.battle!.enemies[0].target, 'mage')
+  play(lynx)
+  const cover = play(lynx, 'cover').find((e) => e.skill === 'pounce')!
+  assert.ok(cover.covered && cover.guarded && cover.aim === 'mage' && cover.target === 'hero')
+  play(lynx, 'branch')
+  assert.ok(!play(lynx).some((e) => e.hp < 0))
+  const beast = encounter('saltHerd')
+  const hits = play(beast).filter((e) => e.skill === 'rush' && e.hp < 0)
+  assert.deepEqual(
+    hits.map((e) => e.aim),
+    ['hero', 'mage']
+  )
+  assert.equal(hits[0].group, hits[1].group)
+  assert.equal(play(beast, 'attack')[0].hp, -31)
+  assert.ok(!play(beast, 'lure').some((e) => e.hp < 0))
+  for (const s of [crab, lynx, beast]) {
+    const id = s.battle!.field!.id
+    for (let i = 0; i < 6 && s.battle; i++) play(s, 'slash', 'arrow', 'lightning', 'glow')
+    victory(s, id)
+    assert.equal(s.gold, 30)
+    assert.equal(s.items.herb, 4)
+  }
+})
+
+test('雾港 · 普通五轮，先尾再首，重复套环仅算一次', () => {
+  const s = encounter('harborTow')
+  play(s, 'lamp', 'loosen')
+  assert.throws(() => advance(s, { type: 'turn', moves: [{ actor: 'hero', skill: 'ring', target: 'bow' }] }))
+  play(s, 'mirror/east', 'rail')
+  play(s, 'ring/stern', 'ring/bow')
+  assert.equal(s.battle!.field!.progress, 1)
+  assert.equal(s.battle!.field!.misses, 0)
+  play(s, 'ring/bow', 'pawl')
+  play(s, 'dock')
+  victory(s, 'harborTow')
+})
+
+test('雾港 · 牧法协作四轮与牵引箭，回卷挡下同轮靠泊，拆机不消浪', () => {
+  const s = encounter('harborTow', { harborMist: true })
+  s.party[1].armor = 'groveCape'
+  const [mist] = play(s, '', '', '', 'mist').filter((e) => e.skill === 'mist')
+  assert.equal(mist.partner, 'mage')
+  assert.equal(play(s, '', 'towArrow').find((e) => e.skill === 'towArrow')!.mp, -2)
+  play(s, 'ring/stern')
+  const fast = structuredClone(s)
+  play(fast, 'pawl', 'dock')
+  victory(fast, 'harborTow')
+  play(s, 'dock')
+  assert.equal(s.battle!.field!.loose, false)
+  play(s, 'dock', 'loosen')
+  victory(s, 'harborTow')
+  const d = encounter('harborTow')
+  d.battle!.enemies[0].hp = 1
+  play(d, 'attack', 'lamp')
+  play(d, 'mirror/west')
+  assert.equal(d.battle!.field!.seen, false)
+  play(d, 'mirror/east')
+  assert.ok(d.battle!.defeated)
+  advance(d, { type: 'retry' })
+  assert.equal(d.battle!.field!.lamp, undefined)
+})
+
+test('林海 · 六格行动，末筐到棚优先于低扫；肩铃在重试中恢复', () => {
+  const s = encounter('groveRescue', { grovePractice: true })
+  assert.match(s.battle!.hint, /锁轮/)
+  play(s, 'brace/high', 'haul/high')
+  play(s, 'cog', 'haul/high')
+  play(s, 'steady/low')
+  play(s, 'haul/low')
+  assert.match(s.battle!.field!.status, /老陶 起台/)
+  play(s, 'brace/low', 'haul/low')
+  play(s, 'haul/low')
+  victory(s, 'groveRescue')
+  const d = team()
+  d.puzzle.groveBell = 1
+  begin(d, 'groveRescue')
+  play(d, 'haul/high', 'haul/low')
+  assert.equal(d.battle!.field!.chime, 1)
+  assert.equal(d.battle!.field!.low, 0)
+  play(d, 'steady/high')
+  assert.equal(d.battle!.field!.high, 1)
+  play(d)
+  play(d)
+  assert.ok(d.battle!.defeated)
+  advance(d, { type: 'retry' })
+  assert.equal(d.battle!.field!.chime, undefined)
+  assert.equal(d.puzzle.groveBell, 1)
+  for (const e of d.battle!.enemies) e.hp = 1
+  play(d, 'attack', 'attack')
+  assert.ok(d.battle!.enemies.every((e) => !e.hp))
+  for (let i = 0; i < 6; i++) play(d, 'haul')
+  victory(d, 'groveRescue')
+})
+
+test('白盐原 · 避风五轮、两手协作，裸桩被掀，老兽挡首沙，朔代守一次', () => {
+  const s = encounter('saltWind')
+  play(s, 'stake/north')
+  play(s, 'hammer/north', 'stake/south', 'shade')
+  play(s, 'hammer/south', 'stake/west')
+  play(s, 'hammer/west', 'shade')
+  const late = structuredClone(s)
+  play(late, 'lift')
+  assert.match(late.battle!.field!.note, /托住/)
+  play(s, 'lift', 'beam')
+  victory(s, 'saltWind')
+  const d = team()
+  d.puzzle.saltBrace = 1
+  d.flags.saltLamp = true
+  begin(d, 'saltWind')
+  play(d, 'stake/west')
+  assert.ok(d.battle!.field!.used)
+  play(d, 'stake/north')
+  assert.deepEqual(d.battle!.field!.stakes, [1, 0, 0])
+  assert.equal(d.battle!.field!.misses, 0)
+  play(d, 'steady/south')
+  play(d)
+  assert.deepEqual(d.battle!.field!.stakes, [0, 0, 1])
+  play(d)
+  play(d)
+  assert.ok(d.battle!.defeated)
+  advance(d, { type: 'retry' })
+  assert.equal(d.battle!.field!.used, undefined)
+  assert.equal(d.battle!.field!.shadeUsed, undefined)
+})
+
+test('盐螯退后仍有风。仅一人能拆卸、锁桩、架叉口、掀帘', () => {
+  const s = encounter('saltWind')
+  s.party.slice(1).forEach((a) => (a.hp = 0))
+  s.battle!.enemies[0].hp = 1
+  play(s, 'attack')
+  play(s, 'stake/north')
+  assert.deepEqual(s.battle!.field!.stakes, [0, 0, 0])
+  for (const id of ['west', 'north', 'south']) {
+    while (
+      s.battle!.field!.threat[0] === ({ west: '西', north: '北', south: '南' } as Record<string, string>)[id]
+    )
+      play(s)
+    play(s, 'stake/' + id)
+    play(s, 'hammer/' + id)
+  }
+  play(s, 'fork')
+  play(s, 'lift')
+  victory(s, 'saltWind')
+})
+
+test('实际穿戴者折扣与受击防御，掩护按接击人计算', () => {
+  const s = encounter('saltWind')
+  s.party[0].armor = 'saltCoat'
+  s.party[0].def += 4
+  s.party[2].armor = 'harborRing'
+  s.party[3].armor = 'capitalCuff'
+  s.party[3].def += 2
+  s.party[3].hp = 40
+  advance(s, { type: 'formation', order: ['healer', 'ranger', 'mage', 'hero'] })
+  const d = structuredClone(s)
+  const events = play(s, 'cover', '', 'lightning')
+  assert.equal(events.find((e) => e.skill === 'claw')!.hp, -6)
+  assert.equal(events.find((e) => e.skill === 'lightning')!.mp, -3)
+  assert.equal(play(d, '', '', '', 'attack').find((e) => e.skill === 'claw')!.hp, -19)
+})
