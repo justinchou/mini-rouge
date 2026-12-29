@@ -1,4 +1,5 @@
 import type { Action, GameState } from '../../shared/game'
+import { homes, plates } from '../../shared/lands/salt'
 import type { Material } from './materials'
 import { ratchet, type Play } from './mix'
 import { chapters } from './lands'
@@ -145,7 +146,6 @@ const touch: Record<string, Material> = {
   groveLong: 'pin',
   groveWell: 'sigh',
   groveKiln: 'grit',
-  saltShoes: 'grit',
   saltPot: 'iron',
   saltHoof: 'boot',
   saltPin: 'pin',
@@ -232,8 +232,33 @@ export function interaction(play: Play, old: GameState, s: GameState, a: Action)
     return
   }
   if (a.type === 'next') return
+  if (homes.includes(id)) {
+    if (!key || old.flags[id]) return
+    play('cord', 0.167, 1.26, 0, -0.28)
+    if (!opened(id)) {
+      play('cord', 0.141, 0.78, 0.176, 0.31)
+      return play('cloth', 0.153, 1.18, 0.339)
+    }
+    play('wood', 0.139, 0.88, 0.126)
+    play(touch[id], 0.173, 1.12, 0.213, 0.28)
+    if (id === 'saltHoof') play('iron', 0.129, 1.54, 0.229)
+    if (plates(s)) play('twang', 0.215, 0.95, 0.391)
+    return
+  }
+  if (id === 'saltShoes') {
+    if (!key && !s.flags.saltHeel && !s.flags[id]) return play('grit', 0.104, 1.21)
+    if (opened('saltHeel')) {
+      play('grit', 0.152, 1.04)
+      return play('pin', 0.112, 0.91, 0.121)
+    }
+    if (key === 'front' || opened(id)) {
+      play('boot', 0.163, 0.89)
+      play('grit', 0.134, 0.92, 0.057)
+      if (opened(id)) play('leaves', 0.151, 0.79, 0.243)
+    }
+    return
+  }
   if (a.type === 'interact' && touch[id]) {
-    if (id.startsWith('salt') && !opened(id)) return
     play(touch[id], 0.113, 1.07)
     return
   }
