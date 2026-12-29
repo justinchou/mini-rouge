@@ -2,6 +2,12 @@ import type { Choice, GameState } from '../../shared/game'
 import { routes } from '../../shared/lands/ridge'
 import { esc, icon } from '../ui'
 import { groveDiagram } from './grove'
+import { badge, buttons, dot, gold, mint, sky } from './etching'
+import { groveBells, relayKeys } from './signals'
+import { capitalPage } from './capital'
+import { saltPage } from './salt'
+import { specialPage } from './special'
+import { summitPage } from './summit'
 
 export type Illustration = { art?: string; text?: string; controls?: string }
 const beats = [1, 2, 3, 4]
@@ -116,6 +122,27 @@ function boats(s: GameState) {
     ${replay === 'compare' ? '' : pair(false, true)}${f.harborTurn && replay !== 'second' ? pair(true, !!f.harborAgain) : ''}</div>`
 }
 const symbols = ['star', 'moon', 'sun']
+function symbolKey(point: string, id: string) {
+  const n = Number(id)
+  if (point === 'organ') return icon(symbols[n])
+  if (point === 'star') {
+    const tint = [sky, gold, '#e4e4df'][n]
+    return badge(
+      dot(20, 20, 15, 'none', tint) +
+        '<path d="M20 8L23 17 32 20 23 23 20 32 17 23 8 20 17 17Z" fill="' +
+        tint +
+        '"/>',
+      tint
+    )
+  }
+  if (point === 'echo') return badge(n ? '<path d="M3 20H37" stroke-width="6"/>' : dot(20, 20, 4, gold))
+  const signs = [
+    'M6 35L25 15M11 29Q7 10 34 6Q33 35 11 29ZM19 21V15M15 25H22',
+    'M20 25C2 33 2 18 12 17C1 4 19 2 20 11C23 1 39 5 29 17C42 19 35 33 20 25ZM16 18A4 4 0 1 0 24 18A4 4 0 1 0 16 18M20 25V37',
+    'M29 6Q35 31 15 33C-1 28 7 8 29 6ZM11 26Q14 16 24 14'
+  ]
+  return badge('<path d="' + signs[n] + '"/>', [mint, '#ff9f82', gold][n])
+}
 export function instrument(s: GameState, last: string): Illustration {
   const p = s.panel!,
     n = s.puzzle,
@@ -123,23 +150,25 @@ export function instrument(s: GameState, last: string): Illustration {
   const has = (key: string) => p.choices.some((c) => c.id === key)
   const point = p.point
   if (point === 'ridgeBell') return bellBoard(s, last)
-  if (has('gap1') && ['harborRelay', 'groveRelay', 'saltRelay'].includes(point)) {
-    const source = s.journey?.relays[0] || s.map
-    const labels =
-      source === 'grove'
-        ? ['高索', '低索', '换手', '低索']
-        : source === 'harbor'
-          ? ['开窗', '系巾', '半窗', '开窗']
-          : ['紧', '松', '紧', '空']
+  if (has('gap1') && ['harborLens', 'harborDock', 'groveRelay', 'saltRelay', 'summitRecords'].includes(point))
+    return relayKeys(s, last)
+  if (p.choices.some((c) => c.label.startsWith('确认')) && has('back')) {
+    const lock = point.startsWith('capital') && has('leave')
     return {
+      text: p.text + (lock ? '\n吃过归家的早饭后，才能再换冒险。' : ''),
       controls: p.choices
         .map(
-          ({ id, label }, i) =>
-            `<button class="choice beat-key" data-do="choose:${id}"><span class="raised" style="--beat:${i + 1}">${labels[i]}</span>${esc(label)}</button>`
+          ({ id, label }) =>
+            `<button class="choice btn ${id === 'back' ? '' : 'irrevocable'}" data-do="choose:${id}">${icon(id === 'back' ? 'back' : 'lock', 17)}${esc(label)}</button>`
         )
         .join('')
     }
   }
+  if (point === 'groveRelay' || point === 'groveCurtain') return { art: groveBells(s) }
+  if (point.startsWith('salt')) return saltPage(s, last)
+  if (point.startsWith('capital')) return { art: capitalPage(s) }
+  if (point.startsWith('summit')) return summitPage(s)
+  if (/^(outpost|postroad|seabed)/.test(point)) return specialPage(s, last)
   if (point.startsWith('grove')) return { art: groveDiagram(s, last) }
   if (point === 'ridgeBreakfast' && has('sack')) return { controls: letters(p.choices) }
   if (point === 'ridgeFork')
@@ -153,7 +182,7 @@ export function instrument(s: GameState, last: string): Illustration {
     }
   if (point === 'ridgeSeat' && has('morning'))
     return {
-      art: `<div class="tickets"><span>禾婶</span><b>早</b><b>午</b><i>—</i><span>石伯</span><i>—</i><b>午</b><b>晚</b></div>`
+      art: `<div class="tickets"><span>禾婶</span><b>早${p.step === 1 ? ' ✓' : ''}</b><b>午${p.step === 2 ? ' ✓' : ''}</b><i>—</i><span>石伯</span><i>—</i><b>午</b><b>晚</b></div>`
     }
   if (point === 'ridgeTrace') return { art: '<div class="record"><i></i><i></i><i></i></div>' }
   if (point === 'harborDike' && has('spring'))
@@ -186,17 +215,7 @@ export function instrument(s: GameState, last: string): Illustration {
     return {
       art: `<div class="wheel">${icon('star', 15)}<i style="rotate:${(n.wheel ?? 4) * 45}deg"></i></div>`
     }
-  if (point === 'organ' || point === 'star' || point === 'seal') {
-    const names =
-      point === 'organ' ? symbols : point === 'seal' ? ['herb', 'sun', 'star'] : ['star', 'sun', 'moon']
-    return {
-      controls: p.choices
-        .map(
-          (c, i) =>
-            `<button class="choice btn" data-do="choose:${c.id}">${icon(names[i])}${esc(c.label)}</button>`
-        )
-        .join('')
-    }
-  }
+  if (['organ', 'star', 'seal', 'echo'].includes(point))
+    return { controls: buttons(p.choices, (id) => symbolKey(point, id)) }
   return {}
 }
