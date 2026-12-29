@@ -501,3 +501,171 @@ test('树顶来信 · 四轮握索，割缆和摆钩各自判罚，拆机只消�
   play(d, 'tail')
   assert.equal(d.battle!.field!.stage, 1)
 })
+
+type LastBattle = 'summitWatch' | 'summitRoad' | 'summitTide' | 'chorusDrum'
+function ending(id: LastBattle, core: 'ferry' | 'relay' = 'ferry') {
+  const s = team(14)
+  s.map = 'summit'
+  s.journey = {
+    visited: ['capital', 'summit'],
+    nodes: ['capital', 'finale'],
+    regions: ['salt', 'harbor', 'grove'],
+    choices: { salt: 'roam', harbor: 'ship', grove: 'post' },
+    core,
+    relays: ['grove', 'salt'],
+    finale: ({ summitWatch: 'watch', summitRoad: 'road', summitTide: 'tide', chorusDrum: 'chorus' } as const)[
+      id
+    ]
+  }
+  s.puzzle.summitFirst = 1
+  s.puzzle.summitSecond = 3
+  begin(s, id)
+  return s
+}
+
+test('四班两船 · 发船漏一班可补，传讯报岗不能当轮答，只有末班能交接', () => {
+  for (const core of ['ferry', 'relay'] as const) {
+    const s = ending('summitWatch', core)
+    const ferry = core === 'ferry'
+    play(s, 'door', 'seal', ferry ? '' : 'report')
+    play(s, 'seal', 'flame', ferry ? 'launch' : 'reply')
+    assert.equal(s.battle!.field!.batches, 1)
+    play(s, 'buckle', '', ferry ? '' : 'report', 'seal')
+    play(s, 'flame', ferry ? 'launch' : 'reply', 'seal')
+    assert.equal(s.battle!.field!.batches, 2)
+    assert.ok(!skillsFor(s, 'hero').some((k) => k.id === 'handover'))
+    play(s, '', '', 'handover')
+    victory(s, 'summitWatch')
+    assert.equal(s.journey!.ending, undefined)
+    assert.equal(s.gold, 10)
+  }
+  const s = ending('summitWatch')
+  play(s, 'seal', 'door')
+  play(s, 'flame', 'seal')
+  play(s, 'launch', 'buckle', 'seal')
+  play(s, 'launch', 'flame', '', 'seal')
+  play(s, '', '', '', 'handover')
+  victory(s, 'summitWatch')
+})
+
+test('守夜 · 第四班迟报第五班答，失守不吞上一班报告，连守与漏护只记一次', () => {
+  const s = ending('summitWatch', 'relay')
+  play(s, 'door', 'seal', 'report')
+  play(s, 'seal', 'flame', 'reply')
+  play(s, 'buckle', '', '', 'seal')
+  play(s, 'flame', 'report', 'seal')
+  assert.equal(s.battle!.field!.batches, 1)
+  const d = structuredClone(s)
+  play(s, 'seal', 'door', 'reply')
+  assert.equal(s.battle!.field!.progress, 4)
+  play(s, 'handover')
+  victory(s, 'summitWatch')
+  play(d, '', '', 'seal')
+  assert.ok(d.battle!.field!.reported)
+  assert.equal(d.battle!.field!.misses, 1)
+  play(d, 'seal', 'flame', 'reply')
+  assert.equal(d.battle!.field!.batches, 2)
+  play(d, 'handover')
+  victory(d, 'summitWatch')
+})
+
+test('新路 · 三种材料运来再施工，派出的主力随顺序而变，错料和偏移都保留原料', () => {
+  const s = ending('summitRoad')
+  assert.match(s.battle!.field!.status, /船镜 → 移动风墙/)
+  const wrong = structuredClone(s)
+  play(wrong, 'bags', 'send/plank')
+  assert.equal(wrong.battle!.field!.delivered, false)
+  assert.match(wrong.battle!.field!.note, /不合适/)
+  play(s, 'send/pile', 'bags')
+  const slip = structuredClone(s)
+  play(slip, 'build')
+  assert.equal(slip.battle!.field!.delivered, true)
+  assert.equal(slip.battle!.field!.progress, 0)
+  play(s, 'build', 'tension')
+  play(s, 'send/beam', 'push')
+  play(s, 'build', 'bags')
+  play(s, 'steady/plank')
+  play(s, 'build', 'push')
+  victory(s, 'summitRoad')
+})
+
+test('只开一潮 · 两地真人回条、第三格同轮开闸带队、第五格关好，误窗一潮只计一次', () => {
+  const s = ending('summitTide', 'relay')
+  assert.match(s.battle!.hint, /阿澜覆半窗、朔松绳结/)
+  play(s, 'ask', 'isolate')
+  assert.ok(!skillsFor(s, 'hero').some((k) => k.id === 'open'))
+  const d = structuredClone(s)
+  play(d, 'flow', 'collect/early')
+  assert.ok(d.battle!.field!.missed)
+  for (let i = 3; i <= 6; i++) play(d)
+  assert.equal(d.battle!.field!.misses, 1)
+  play(d, 'ask', 'isolate')
+  play(d, 'flow', 'collect/late')
+  play(d, 'open', 'pick')
+  assert.ok(d.battle!.defeated)
+  advance(d, { type: 'retry' })
+  assert.equal(d.battle!.round, 1)
+  play(s, 'flow', 'collect/late')
+  play(s, 'open', 'lead', 'pick')
+  play(s, 'follow', 'isolate')
+  assert.equal(s.battle!.field!.progress, 2)
+  const gate = structuredClone(s)
+  play(gate, 'close')
+  assert.equal(gate.battle!.field!.progress, 0)
+  play(s, 'flow', 'close')
+  victory(s, 'summitTide')
+})
+
+test('万家应答 · 以本次两棒为准，先护再切，三碑切净后单送光，战后仍须另答', () => {
+  const s = ending('chorusDrum')
+  assert.match(s.battle!.field!.status, /哨钟 → 移动风墙/)
+  const d = structuredClone(s)
+  play(d, 'cut/west')
+  assert.equal(d.battle!.field!.progress, 0)
+  play(d, 'wing', 'cut/east')
+  assert.match(d.battle!.hint, /东碑/)
+  assert.ok(d.battle!.defeated)
+  advance(d, { type: 'retreat' })
+  assert.equal(d.map, 'summit')
+  assert.equal(d.journey!.finale, 'chorus')
+  assert.deepEqual(d.journey!.relays, ['grove', 'salt'])
+  play(s, 'mute', 'cut/west', 'cut/north')
+  assert.equal(s.battle!.field!.progress, 1)
+  play(s, 'wing', 'cut/north')
+  play(s, 'mute', 'cut/east')
+  play(s, 'shield', 'light')
+  assert.equal(s.panel?.text, '没有旧回声了。')
+  victory(s, 'chorusDrum')
+  assert.ok(!s.flags.chorusAnswered && !s.journey?.ending)
+})
+
+test('四条终章 · 拆机关只停机械拍，天气照常，不能靠清血取胜', () => {
+  const watch = ending('summitWatch')
+  watch.battle!.enemies[0].hp = 1
+  play(watch, 'attack', 'seal')
+  assert.equal(watch.battle!.field!.progress, 1)
+  play(watch, 'seal')
+  assert.equal(watch.battle!.field!.misses, 1)
+  const road = ending('summitRoad')
+  road.battle!.enemies[0].hp = 1
+  play(road, 'attack', 'send/pile')
+  assert.equal(road.battle!.field!.misses, 1)
+  play(road, 'send/pile')
+  play(road, 'build')
+  assert.equal(road.battle!.field!.progress, 1)
+  const tide = ending('summitTide', 'relay')
+  tide.battle!.enemies[0].hp = 1
+  play(tide, 'ask', 'isolate', 'attack')
+  play(tide, 'flow', 'collect/late')
+  play(tide, 'open', 'lead')
+  assert.equal(tide.battle!.field!.progress, 1)
+  play(tide, 'follow')
+  assert.equal(tide.battle!.field!.misses, 1)
+  const chorus = ending('chorusDrum')
+  chorus.battle!.enemies[0].hp = 1
+  play(chorus, 'attack', 'cut/west')
+  assert.equal(chorus.battle!.field!.progress, 1)
+  play(chorus, 'cut/north')
+  assert.equal(chorus.battle!.field!.misses, 1)
+  assert.equal(chorus.battle!.field!.progress, 1)
+})

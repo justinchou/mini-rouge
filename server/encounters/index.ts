@@ -4,9 +4,11 @@ import { forecastRidge, resolveRidge } from './ridge'
 import { forecastRegion, resolveRegion } from './regions'
 import { forecastCapital, resolveCapital } from './capital'
 import { forecastStory, resolveStory } from './story'
+import { forecastFinale, resolveFinale } from './finale'
 
 export function forecastEncounter(s: GameState) {
   const r = new Scene(s)
+  if (r.f.id.startsWith('summit') || r.f.id === 'chorusDrum') return forecastFinale(r)
   if (r.f.id.startsWith('ridge')) return forecastRidge(r)
   if (r.f.id.startsWith('capital')) return forecastCapital(r)
   if (r.f.id === 'relayGroveBattle' || r.f.id === 'outpostLamp') return forecastStory(r)
@@ -14,6 +16,7 @@ export function forecastEncounter(s: GameState) {
 }
 
 export function resolveEncounter(r: Round) {
+  if (r.f.id.startsWith('summit') || r.f.id === 'chorusDrum') return resolveFinale(r)
   if (r.f.id.startsWith('ridge')) return resolveRidge(r)
   if (r.f.id.startsWith('capital')) return resolveCapital(r)
   if (r.f.id === 'relayGroveBattle' || r.f.id === 'outpostLamp') return resolveStory(r)
@@ -22,6 +25,20 @@ export function resolveEncounter(r: Round) {
 
 export function resultText(id: string, won: boolean) {
   switch (id) {
+    case 'summitWatch':
+      return won
+        ? '两批人都走完了。下一只手稳稳按到了印上。'
+        : '接班人托住了守印台。有效班次要换人，防守和撤离各占一人。'
+    case 'summitRoad':
+      return won
+        ? '铰板随水位轻轻一动，第一双脚踩上了东岸。'
+        : '渡工驶回深水区。先防偏移，一轮送料，下一轮再施工。'
+    case 'summitTide':
+      return won
+        ? '末队回头时，闸门已稳稳合上。'
+        : '安全闩落下。发问、辨回条、开闸带首队、带末队、关闸，逐格来。'
+    case 'chorusDrum':
+      return won ? '没有旧回声了。' : '幼龙带着铜片折回露台。把三份样本与西、北、东三碑再对一遍。'
     case 'capitalLock':
       return won ? '小艇拖上了干阶，最小的那双脚印还在滴水。' : '渡工拉回小艇。反压时先解阀，回灌时要塞右管。'
     case 'capitalEcho':

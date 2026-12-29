@@ -1,5 +1,6 @@
 import { ACTIONS, OBJECTIVES, skillCost, type ExtraFightId } from './balance'
 import type { GameState, Move, Role, Skill } from './game'
+import { REGIONS, type Region } from './journey'
 
 // 只保存回合间仍有效的现场信息。战前约定、装备和工具位置随存档保留，重试时重建现场。
 export type Field = {
@@ -30,6 +31,10 @@ export type Field = {
   forked?: boolean
   last?: Role
   stage?: number
+  batches?: number
+  reported?: boolean
+  delivered?: boolean
+  missed?: boolean
 }
 
 export function orderFor(s: GameState, moves: Move[], role: Role) {
@@ -77,7 +82,8 @@ export function planHint(s: GameState, moves: Move[]) {
   }
   const ids = moves.map((m) => m.skill)
   for (const group of [
-    ['steady', 'haul', 'stake'],
+    ['steady', 'haul', 'stake', 'send', 'detach'],
+    ['wait', 'fake'],
     ['ring', 'towArrow'],
     ['mirror', 'mist']
   ])
@@ -89,6 +95,60 @@ export function planHint(s: GameState, moves: Move[]) {
 }
 
 type Options = [string, string][]
+export const materials: Options = [
+  ['pile', '长桩'],
+  ['beam', '长梁'],
+  ['plank', '铰板']
+]
+export const construction = ['压桩', '落梁', '下渡板']
+export const stones: Options = [
+  ['west', '西碑'],
+  ['north', '北碑'],
+  ['east', '东碑']
+]
+export const tideAt = (round: number) => ((round - 1) % 6) + 1
+// 同一份预告供按钮、判定和动画使用。拆掉机械后仍要应对风、浪等威胁。
+export const defenses: Record<string, [skill: string, name: string, event: string, mechanical: boolean]> = {
+  撞门: ['door', '挡门', 'bash', true],
+  灭灯: ['flame', '护焰', 'snuff', false],
+  震索: ['buckle', '扣紧安全绳', 'shake', true],
+  冲刷: ['bags', '压沙袋', 'wash', false],
+  松缆: ['tension', '绷缆', 'unwind', true],
+  撞船: ['push', '推开船钩', 'crash', true],
+  假回: ['isolate', '隔开同刻片', 'echo', false],
+  浪头: ['flow', '放水', 'wave', false],
+  夹链: ['pick', '挑开卡齿', 'chain', true],
+  抢拍: ['mute', '压鼓槌', 'steal', true],
+  侧风: ['wing', '撑翼侧风挡', 'crosswind', false],
+  飞石: ['shield', '举盾护片', 'rock', false]
+}
+
+export function support(s: GameState) {
+  const j = s.journey
+  if (!j) return []
+  const order = [s.puzzle.summitFirst, s.puzzle.summitSecond].map((i) => REGIONS[i - 1])
+  const valid = (region: Region) => j.regions.includes(region) && !!j.choices[region]
+  const group =
+    s.battle?.id === 'chorusDrum' ? j.relays : order[0] !== order[1] && order.every(valid) ? order : j.regions
+  return group
+    .filter(valid)
+    .slice(0, 2)
+    .map((id) => {
+      switch (id) {
+        case 'harbor':
+          return { id, name: '阿澜', mark: j.choices.harbor === 'shore' ? '岸镜' : '船镜', signal: '覆半窗' }
+        case 'grove':
+          return { id, name: '青禾', mark: j.choices.grove === 'post' ? '哨钟' : '车钟', signal: '拉低索' }
+        case 'salt':
+          return {
+            id,
+            name: '朔',
+            mark: j.choices.salt === 'station' ? '驿站帐杆' : '移动风墙',
+            signal: '松绳结'
+          }
+      }
+    })
+}
 export const snowFlags: Options = [
   ['short', '短三角旗'],
   ['double', '双尾方旗'],
@@ -138,6 +198,56 @@ export function extraSkills(s: GameState, role: Role): Skill[] {
   }
 
   switch (f.id) {
+    case 'summitWatch':
+    case 'summitRoad':
+    case 'summitTide':
+    case 'chorusDrum': {
+      const defense = defenses[f.threat]
+      if (defense) add(defense[0], defense[1], '应对本轮的' + f.threat + '，另派队员推进目标。')
+      if (f.id === 'summitWatch') {
+        if (f.progress === f.goal && f.batches === 2) {
+          if (role === f.last) add('handover', '交班', '把手交给接班者，在下一轮威胁前完成交接。')
+          break
+        }
+        add('seal', s.flags.capitalGesture ? '比手势接印' : '接印', '换一名队员守印，不能连守两班。')
+        if (f.batches! < 2) {
+          if (s.journey?.core === 'ferry') {
+            if (f.progress + 1 >= 2 * (f.batches! + 1))
+              add('launch', '解缆发船', '第2、4班可各发一船，误班可在后面补。')
+          } else if (f.reported) add('reply', '答下岗', '答复上一班的报告，送走一批人。')
+          else add('report', '报上岗', '请下岗的人等待，下一有效班次才能答复。')
+        }
+      } else if (f.id === 'summitRoad') {
+        if (f.delivered)
+          add('build', construction[f.progress], '把上一轮送来的' + materials[f.progress][1] + '装好。')
+        else {
+          add('send', '运料', '挑选与此处地形相合的材料。', materials.slice(f.progress))
+          combo('steady', '与游侠一同送料和绷缆。', materials.slice(f.progress))
+        }
+      } else if (f.id === 'summitTide') {
+        if (f.missed) break
+        const tide = tideAt(b.round)
+        if (tide === 1) add('ask', '发问', '向另一端的两个信号窗发问。')
+        if (tide === 2) {
+          const second = support(s)[1]
+          const signal = second ? second.name + second.signal : '第二个动作变了'
+          add('collect', '收回条', '两端约好，晚一格才有真人回条。', [
+            ['late', '迟一格 · ' + signal],
+            ['same', '迟一格 · 原样'],
+            ['early', '同格 · ' + signal]
+          ])
+        }
+        if (tide === 3) {
+          add('open', '开闸', '必须同时带首队。')
+          add('lead', '带首队', '第三格通过，另请一人同时开闸。')
+        }
+        if (tide === 4) add('follow', '带末队', '带队尾的人过闸。')
+        if (tide === 5) add('close', '关闸', '锁住手摇链，闸门必须在第五格关好。')
+      } else if (f.progress < f.goal)
+        add('cut', '切断假声', '比对铜片样本，选中相应的碑。每轮最多切一条。', stones)
+      else add('light', '把光交给幼龙', '把两地的光送到幼龙胸前的铜片上。')
+      break
+    }
     case 'capitalLock':
       if (f.progress < f.goal) add('drain', '开左闸', '把水放入空蓄池，每轮最多排一格。')
       else add('tow', '请渡工拖艇', '水位保持在零，才能拖上干阶。')

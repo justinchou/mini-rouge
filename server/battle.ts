@@ -327,7 +327,7 @@ export function turn(s: GameState, moves: Move[]) {
   else for (const e of b.enemies) strike(e, e.charge ? 'charge' : 'hit')
   const f = b.field
   b.defeated = !s.party.some((p) => p.hp > 0) || !!(f?.limit && f.misses >= f.limit)
-  if (b.defeated && f) b.hint = resultText(b.id, false)
+  if (b.defeated && f) b.hint = (f.note ? f.note + ' ' : '') + resultText(b.id, false)
   if (won && !b.defeated) {
     victory(s)
     return events

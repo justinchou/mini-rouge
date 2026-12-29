@@ -10,6 +10,7 @@ export function forecastRidge(r: Scene) {
   const hint = FIGHTS[b.id].hint
   switch (f.id) {
     case 'ridgeBirds':
+      f.progress = enemies.filter((e) => !e.hp).length
       r.mark(enemies[index], '俯冲', r.pick())
       r.mark(enemies[1 - index], '啄邮袋', '邮袋')
       r.describe(
