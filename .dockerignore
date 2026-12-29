@@ -10,7 +10,7 @@
 !server/
 !shared/
 !src/
-!tests/*.test.ts
+!tests/*.ts
 !tests/browser.Dockerfile
 !deploy/nginx.conf
 **/.env*
