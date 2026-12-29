@@ -113,6 +113,10 @@ h3 {
   pointer-events: none;
   background: radial-gradient(ellipse at 50% 44%, transparent 45%, #11163330 90%, #0a10254d);
 }
+#ui {
+  /* 工具栏的层级只在游戏界面内生效，不能越过后面的弹窗层。 */
+  isolation: isolate;
+}
 #ui,
 #labels,
 #layer,
