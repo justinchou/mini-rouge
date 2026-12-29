@@ -98,6 +98,25 @@ test('龙族与独立晨钟的造型和束缚分开', async () => {
   assert.ok(after.getObjectByName('Token'))
 })
 
+test('餐桌特写与全景共享幼龙的骨架、材质和铜片动作', async () => {
+  const glb = await load('dragon')
+  const model = dressActor(glb.scene, {
+    id: 'baby',
+    kind: 'dragon',
+    quality: 'near',
+    wide: true,
+    keepsake: 'full'
+  })
+  const near = model.getObjectByName('Body') as T.SkinnedMesh
+  const wide = model.getObjectByName('WideBody') as T.SkinnedMesh
+  assert.equal(wide.skeleton, near.skeleton)
+  assert.equal(wide.material, near.material)
+  assert.equal(wide.visible, false)
+  assert.ok(wide.geometry.index!.count < near.geometry.index!.count * 0.5)
+  const token = near.skeleton.bones.findIndex((b) => b.name === 'Token')
+  assert.ok(token >= 0 && wide.geometry.getAttribute('skinIndex').array.includes(token))
+})
+
 test('披肩、主角身份、空掌与装备不影响共用骨架', async () => {
   const glb = await load('hero')
   const look: ActorLook = {

@@ -140,10 +140,11 @@ export class Cast {
     scale: number,
     token = false,
     freed = true,
-    near = true
+    near: boolean | 'both' = true
   ) {
     const pawn = this.place(id, 'dragon', at, yaw, scale, {
       quality: near ? 'near' : 'field',
+      wide: near === 'both' || undefined,
       keepsake: token ? 'full' : undefined
     })
     pawn.freed = freed
@@ -177,9 +178,9 @@ export class Cast {
     this.release = releasing ? 1.3 : 0
     const seats = [
       [3.602, 5.577, 1.211],
-      [5.192, 5.893, -1.262],
+      [5.192, 5.893, 0.884],
       [2.559, 3.771, 0.91],
-      [6.214, 4.546, -0.734]
+      [6.214, 4.546, 0.481]
     ]
     const at = this.w.points.find((pt) => pt.id === id)
     const line = trail.formation(s.party.length, this.w.canWalk)
@@ -227,7 +228,7 @@ export class Cast {
     }
     if (s.map === 'summit') {
       if (meal || (s.flags.summitVillage && s.flags.summitDoor)) {
-        this.dragon('baby', { x: 8.29, z: 5.32 }, -1.37, 0.68, true, true, meal)
+        this.dragon('baby', { x: 8.29, z: 5.32 }, -1.37, 0.68, true, true, meal ? 'both' : false)
         this.dragon('mother', { x: 8.289, z: 3.493 }, -0.683, 0.92, false, true, false)
       } else if (id === 'summitDoor' && s.flags.ridgePaw && s.puzzle.summitDoor === 1) {
         this.dragon('baby', { x: 6.803, y: 0.756, z: 2.18 }, -1.29, 0.71, true)
@@ -366,7 +367,7 @@ export class Cast {
 
 export function rescueShot(p: NonNullable<GameState['panel']>) {
   const step = p.step
-  if (p.point === 'dragonIntro' && step === 7) return shot([0.44, 1.01, 3.73], [0.052, 0.856, 0.012], 27)
+  if (p.point === 'dragonIntro' && step === 7) return shot([0.47, 1.03, 3.15], [0.12, 0.832, 0.21], 30)
   if (p.kind === 'ending') {
     if (step === 3) return shot([1.62, 2.13, 3.83], [0, 0.68, 0], 31)
     if (step === 6 || step === 7) return shot([0.177, 1.99, 6.711], [0, 1.79, -0.58], 35)

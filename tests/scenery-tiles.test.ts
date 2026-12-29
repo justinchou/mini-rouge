@@ -3,20 +3,23 @@ import { strict as assert } from 'node:assert'
 import * as T from 'three'
 import { tileScenery } from '../src/scenery'
 
-test('静态街巷分区共享原顶点，跨格面不消失，卸载只释放一份材质', () => {
+test('街面与树冠分区共享原顶点，跨格面不消失，卸载只释放一份材质', () => {
   const scene = new T.Scene()
   const source = new T.BufferGeometry()
   source.setAttribute(
     'position',
-    new T.Float32BufferAttribute([-10, 1, -3, -9, 0, -3, 2, 3, 0, 10, 1, 8, 11, 0, 8, 12, 4, 9], 3)
+    new T.Float32BufferAttribute(
+      [-10, 1, -3, -9, 0, -3, 2, 3, 0, 10, 1, 8, 11, 0, 8, 12, 4, 9, -10, 5, -3, -9, 3, -3, -9, 4, -4],
+      3
+    )
   )
-  const faces = Array.from({ length: 180000 }, (_, i) => i % 6)
+  const faces = Array.from({ length: 180000 }, (_, i) => i % 9)
   source.setIndex(faces)
   const land = new T.Mesh(source, new T.MeshLambertMaterial())
   scene.add(land)
   const restore = tileScenery(scene)
   assert.ok(restore)
-  const count = [0, 0]
+  const count = [0, 0, 0]
   let clean = 0
   land.traverse((node) => {
     assert.ok(node instanceof T.Mesh)
@@ -36,9 +39,9 @@ test('静态街巷分区共享原顶点，跨格面不消失，卸载只释放�
       assert.ok(geo.boundingSphere!.distanceToPoint(point) < 1e-6)
     }
   })
-  assert.deepEqual(count, [30000, 30000])
+  assert.deepEqual(count, [20000, 20000, 20000])
   restore()
-  assert.equal(clean, 2)
+  assert.equal(clean, 3)
   assert.equal(land.geometry, source)
   assert.equal(land.children.length, 0)
   let disposed = 0

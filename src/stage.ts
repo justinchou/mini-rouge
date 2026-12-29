@@ -136,7 +136,7 @@ export class Stage {
       mode === 'explore' ? this.state?.room : undefined,
       this.state
     )
-    this.releaseTiles = mode === 'explore' ? tileScenery(this.w.scene) : undefined
+    this.releaseTiles = mode === 'explore' || mode === 'battle' ? tileScenery(this.w.scene) : undefined
     this.cast = new Cast(this.w, this.error)
     this.w.scene.add(this.glow, this.goal)
     music(mode, this.state)
@@ -422,7 +422,7 @@ export class Stage {
       this.mode === 'rescue'
         ? rescueShot(panel!)
         : panel?.point === 'seal' && panel.kind === 'dialog' && panel.step >= 7
-          ? shot([3.86, 1.45, 5.93], [3.37, 1.18, 4.34], 36)
+          ? shot([3.86, 1.45, 5.93], [3.27, 1.145, 4.34], 36)
           : panel?.point === 'mirror'
             ? shot([2.63, 1.41, 2.37], [2.77, 0.97, -1.02], 41)
             : door
@@ -454,7 +454,7 @@ export class Stage {
       position = plan.position.clone()
       fov = plan.fov
       if (this.mode === 'battle') {
-        aim.y = 1.04
+        aim.y = Math.max(aim.y, 1.04)
         aim.x -= 0.52
       }
     } else if (this.mode === 'battle') {
@@ -578,6 +578,13 @@ export class Stage {
     const outside = []
     const child = this.state?.panel?.point === 'summitMeal' && this.pawns.get('baby')
     const spoon = child && this.camera.position.distanceTo(child.position) < 3.5
+    if (child) {
+      const wide = child.getObjectByName('WideBody')
+      if (wide) {
+        wide.visible = !spoon
+        child.getObjectByName('Body')!.visible = !!spoon
+      }
+    }
     for (const pawn of this.pawns.values()) {
       if (!pawn.visible) continue
       if (this.mode === 'explore' && pawn.parent === this.w.scene) {

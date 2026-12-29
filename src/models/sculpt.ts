@@ -409,10 +409,12 @@ export class Sculpt {
     })
     this.line(c, f, path, r)
   }
-  finish() {
+  finish(shared?: T.SkinnedMesh) {
     this.group.updateMatrixWorld(true)
-    const skeleton = new T.Skeleton(this.bones)
-    const material = pigment()
+    const skeleton = shared?.skeleton ?? new T.Skeleton(this.bones)
+    if (shared && this.bones.some((b, i) => b.name !== skeleton.bones[i]?.name))
+      throw new Error('远近景骨骼顺序不一致')
+    const material = shared?.material ?? pigment()
     for (const [name, b] of this.meshes) {
       const g = new T.BufferGeometry()
       g.setIndex(b.index)

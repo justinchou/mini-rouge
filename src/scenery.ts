@@ -17,12 +17,13 @@ export function tileScenery(scene: T.Scene) {
   const index = source.index!
   const pos = source.getAttribute('position')
   const point = new T.Vector3()
-  // 控制最坏情况下的额外绘制调用。远山与边界共用最外层方格。
+  // 将树冠、屋顶与街面分层，避免高处枝叶让整块地面在镜外仍被绘制。
   const cell = (value: number) => T.MathUtils.clamp(4 + Math.floor(value / 4), 0, 7)
-  const grid = Array.from({ length: 64 }, () => ({ faces: [] as number[], box: new T.Box3() }))
+  const grid = Array.from({ length: 128 }, () => ({ faces: [] as number[], box: new T.Box3() }))
   for (let i = 0; i < index.count; i += 3) {
     const a = index.getX(i)
-    const tile = grid[cell(pos.getX(a)) + 8 * cell(pos.getZ(a))]
+    const level = pos.getY(a) > 3.5 ? 64 : 0
+    const tile = grid[level + cell(pos.getX(a)) + 8 * cell(pos.getZ(a))]
     for (let j = i; j < i + 3; j++) {
       const n = index.getX(j)
       tile.faces.push(n)
