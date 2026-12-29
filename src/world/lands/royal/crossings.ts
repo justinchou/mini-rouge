@@ -516,13 +516,13 @@ export function tide(g: Garden, battle: boolean) {
     const x = (i - 3.5) * 0.424,
       z0 = battle ? z + 0.79 : 3
     const board = part(g, '潮板' + i, [x, 0.15, z0], (b) => {
-      b.box(i < 3 || i > 5 ? oak : teal, [0, 0.599, 0], [0.37, 1.17, 0.192])
+      b.box(battle && i >= 3 && i <= 5 ? teal : oak, [0, 0.599, 0], [0.37, 1.17, 0.192])
       for (let j = 1; j <= i; j++) b.box(paper, [0, j * 0.112 + 0.27, 0.106], [0.213, 0.052, 0.033])
       b.box(brass, [0, 1.14, 0], [0.391, 0.085, 0.23])
     })
     drive(
       g,
-      (s) => level(s) === i || !!s.flags['summitTidet' + i],
+      (s) => (battle ? level(s) === i : !!s.flags['summitTidet' + i]),
       (t) => (board.position.y = 0.06 + t * 0.421)
     )
   }
