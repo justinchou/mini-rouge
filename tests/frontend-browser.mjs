@@ -6,16 +6,28 @@ import { chromium } from 'playwright-core'
 
 const browser = await chromium.launch({
   executablePath: '/usr/bin/chromium',
-  args: ['--no-sandbox', '--ignore-gpu-blocklist', '--enable-webgl', '--disable-gpu-sandbox', '--use-gl=angle', '--use-angle=gl-egl'],
+  args: [
+    '--no-sandbox',
+    '--ignore-gpu-blocklist',
+    '--enable-webgl',
+    '--disable-gpu-sandbox',
+    '--use-gl=angle',
+    '--use-angle=gl-egl'
+  ],
   env: { ...process.env, LP_NUM_THREADS: '2', LIBGL_ALWAYS_SOFTWARE: '1', EGL_PLATFORM: 'surfaceless' }
 })
 const errors = []
 try {
-  const page = await browser.newPage({ hasTouch: true, locale: 'zh-CN', deviceScaleFactor: 0.8 })
+  const page = await browser.newPage({ hasTouch: true, locale: 'zh-CN', deviceScaleFactor: 1 })
   const photo = async (name) => {
     await page.evaluate(async () => {
       await document.fonts.ready
-      await Promise.all(document.getAnimations().filter((a) => a.effect.getTiming().iterations === 1).map((a) => a.finished.catch(() => {})))
+      await Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect.getTiming().iterations === 1)
+          .map((a) => a.finished.catch(() => {}))
+      )
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     })
     await page.screenshot({ path: 'local-docs/' + name + '.png' })
@@ -45,7 +57,10 @@ try {
     assert.equal(await page.locator('#ui').evaluate((ui) => ui.inert), false)
     console.log('弹窗遮挡、关闭与恢复', name)
   }
-  for (const [width, height] of [[1366, 768], [667, 375]]) {
+  for (const [width, height] of [
+    [1366, 768],
+    [667, 375]
+  ]) {
     await page.setViewportSize({ width, height })
     await layer('help', 'layers-' + width)
   }
@@ -56,8 +71,7 @@ try {
   state.flags = { named: true, ridgeAnchor: true, ridgeArrow: true }
   state.party = ['hero', 'ranger', 'mage', 'healer'].map((id) => actor(id, 9, 0))
   let sent
-  const present = (route, events = []) =>
-    route.fulfill({ json: { username: '界面测试', state, events } })
+  const present = (route, events = []) => route.fulfill({ json: { username: '界面测试', state, events } })
   await page.route('**/api/state*', (r) => present(r))
   await page.route('**/api/action', (r) => {
     sent = r.request().postDataJSON().action
@@ -80,7 +94,7 @@ try {
   console.log('路标关闭、恢复、设置持久化')
   await layer('bag', 'bag')
   await layer('atlas', 'atlas')
-  // 暂用村庄地图验证跨章节指令，不用于场景验收。
+  state.map = 'ridge'
   begin(state, 'ridgeEscort')
   state.version++
   await action('arrange').waitFor()
