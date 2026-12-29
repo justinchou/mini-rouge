@@ -1,12 +1,16 @@
-# Mini Rouge · 消失的晨钟
+# Mini Rouge · 重开归途
 
-[**开始冒险**](https://mini-rouge.shieldcooper.com/) · [玩法指南](docs/试玩与运行.md) · [版本更新](CHANGELOG.md) · [授权说明](#授权)
+[**在线试玩第一章**](https://mini-rouge.shieldcooper.com/) · [玩法指南](docs/试玩与运行.md) · [版本更新](CHANGELOG.md) · [授权说明](#授权)
 
 晨曦村的公鸡已经三天没叫了。广场上，提灯的底座里藏着一枚温热的铜片。森林里，一道沾着铜绿的划痕穿过泥地。是谁拖走了晨钟？
 
 [![Mini Rouge 第一章《消失的晨钟》标题画面](docs/画面/晨曦村.jpg)](https://mini-rouge.shieldcooper.com/)
 
-Mini Rouge 是一款绘本风格的 3D 回合制角色扮演游戏。第一章可以在电脑浏览器或横屏手机上从头玩到结局。
+Mini Rouge 是一款绘本风格的 3D 回合制角色扮演游戏。**公开版 v1.0.1** 可在电脑浏览器或横屏手机上玩完第一章《消失的晨钟》。本页截图来自第一章。
+
+**六章版尚未发布。** 在本分支从源码运行，日出后选「继续第二章」。幼龙如约来吃早饭，嘴里叼着一袋信。每一封都寄给晨曦村，每一封都盖着「查无此村」。
+
+[日出后怎么玩](docs/试玩与运行.md#日出以后) · [通关后想换条路](docs/试玩与运行.md#通关以后) · [六章设计与专属故事（含剧透）](docs/全作游戏设计.md)
 
 ## 第一次来晨曦村
 
@@ -28,19 +32,20 @@ Mini Rouge 是一款绘本风格的 3D 回合制角色扮演游戏。第一章�
 
 ## 换设备继续玩
 
-每个账号有一份服务端存档。停步、交易、剧情选择和每回合结算后都会保存。等右下角显示「已保存」，再在另一台设备上选择「读取存档」，登录同一账号。断线时保持页面打开，重连后游戏会核对最新进度。
+存档跟着账号走。停步、交易、剧情选择和每回合结算后都会保存。等右下角显示「已保存」，再在另一台设备上选择「读取存档」，登录同一账号。断线时保持页面打开，重连后游戏会核对最新进度。
 
-如果只想换名字，可以在「我的冒险」中修改主角名。**确认「重新启程」会覆盖原存档。**
+如果只想换名字，可在自由活动时打开「游戏菜单」改名。**「重新启程」确认覆盖后会替换当前冒险。** 六章版通关后可选择「继续探索通关世界」补做任务，或选「再次启程」开始新冒险。
 
 ## 本地运行
 
-直接试玩只需支持 WebGL 2 的浏览器。开发环境使用 Docker Compose、Node.js 22 和 MySQL 8。首次启动前请确认 Docker 指向本机，且已有名为 `mysql_server` 的 MySQL 容器接入 `db_db` 网络。详见[环境检查与首次初始化](docs/试玩与运行.md#从源码启动)。
+直接试玩只需支持 WebGL 2 的浏览器。开发环境使用 Docker Compose、Node.js 22 和 MySQL 8。首次启动前请确认 Docker 指向本机，5190 端口空闲，且已有名为 `mysql_server` 的 MySQL 容器接入 `db_db` 网络。详见[环境检查与首次初始化](docs/试玩与运行.md#从源码启动)。
 
 在仓库根目录执行以下命令。初始化脚本会创建游戏专用数据库和账号，并在本机写入 `.env`。
 
 ```sh
 source ~/.zshrc
 ./scripts/setup-db.sh
+docker compose config --format json | grep '"source"'
 docker compose run --rm --no-deps web npm ci --registry=https://registry.npmmirror.com
 docker compose up -d api web
 docker compose ps
@@ -55,7 +60,7 @@ docker compose ps
 | [art](art/) · [public/models](public/models/) | Blender 源文件、建模脚本和浏览器使用的 GLB 模型 |
 | [tests](tests/) | 游戏规则、数据库、浏览器试玩和压力测试 |
 
-[运行测试](docs/试玩与运行.md#复验) · [生产部署与自动更新](docs/生产部署.md) · [存档备份与恢复](docs/存档备份.md)
+[本机运营后台](http://127.0.0.1:5190/admin/) · [启用方法与统计口径](docs/运营后台.md) · [运行测试](docs/试玩与运行.md#复验) · [生产部署与自动更新](docs/生产部署.md) · [存档备份与恢复](docs/存档备份.md)
 
 ## 授权
 
