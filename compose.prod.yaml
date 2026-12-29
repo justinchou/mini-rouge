@@ -52,6 +52,7 @@ services:
       DB_HOST: db
       DB_PORT: "3306"
       DB_NAME: ${PROD_DB_NAME:-mini_rouge}
+      MINI_ROUGE_ADMIN_PASSWORD: ${MINI_ROUGE_ADMIN_PASSWORD:-}
       DB_USER: mini_rouge_app
       DB_PASSWORD: ${PROD_DB_PASSWORD:?Set PROD_DB_PASSWORD}
     networks: [default, database]

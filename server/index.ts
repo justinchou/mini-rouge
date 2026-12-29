@@ -3,11 +3,16 @@ import { isIP } from 'node:net'
 import pkg from '../package.json' with { type: 'json' }
 import { ApiError, check } from './errors'
 import { authenticate, db, lifetime, logout, migrate, readState, session } from './store'
+import { activity, adminLifetime, loginAdmin, logoutAdmin, requireAdmin, summary } from './metrics'
 
 const cookie = 'mini_rouge_session='
+const adminCookie = 'mini_rouge_admin='
 const secure = process.env.NODE_ENV === 'production' ? '; Secure' : ''
-const attempts = new Map<string, number[]>()
-function limitLogin(req: IncomingMessage) {
+const adminFlags = '; Path=/api/admin/; HttpOnly; SameSite=Strict' + secure + '; Max-Age='
+const playerAttempts = new Map<string, number[]>()
+const adminAttempts = new Map<string, number[]>()
+function limitLogin(req: IncomingMessage, admin = false) {
+  const attempts = admin ? adminAttempts : playerAttempts
   const ip = req.headers['x-real-ip']
   const key =
     process.env.TRUST_PROXY === '1' && typeof ip === 'string' && isIP(ip)
@@ -15,7 +20,7 @@ function limitLogin(req: IncomingMessage) {
       : req.socket.remoteAddress || 'local'
   const now = Date.now()
   const recent = attempts.get(key)?.filter((t) => t > now - 60000) ?? []
-  check(recent.length < 24, '尝试次数过多，请稍后再试', 429)
+  check(recent.length < (admin ? 6 : 24), '尝试次数过多，请稍后再试', 429)
   recent.push(now)
   // 按最近访问顺序保留有限个来源，避免公网地址长期累积。
   attempts.delete(key)
@@ -45,13 +50,16 @@ const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   const reply = (data: unknown) => res.end(JSON.stringify(data))
   const [path, query] = (req.url ?? '').split('?')
-  const token =
-    req.headers.cookie
-      ?.split(/;\s*/)
-      .find((x) => x.startsWith(cookie))
-      ?.slice(cookie.length) ?? ''
+  const cookies = req.headers.cookie?.split(/;\s*/)
+  const readCookie = (name: string) => cookies?.find((x) => x.startsWith(name))?.slice(name.length) ?? ''
+  const token = readCookie(cookie)
   try {
     if (req.method === 'GET') {
+      if (path === '/api/admin/summary') {
+        const expiresAtMs = requireAdmin(readCookie(adminCookie))
+        reply({ ...(await summary()), expiresAtMs })
+        return
+      }
       if (path === '/api/health') {
         await db.query('SELECT 1')
         res.setHeader('X-Mini-Rouge-Version', 'v' + pkg.version)
@@ -71,6 +79,24 @@ const server = createServer(async (req, res) => {
         403
       )
       const data = await body(req)
+      if (path === '/api/admin/login') {
+        limitLogin(req, true)
+        const key = loginAdmin(data.password)
+        logoutAdmin(readCookie(adminCookie))
+        res.setHeader('Set-Cookie', adminCookie + key + adminFlags + adminLifetime)
+        reply({ ok: true })
+        return
+      }
+      if (path === '/api/admin/logout') {
+        logoutAdmin(readCookie(adminCookie))
+        res.setHeader('Set-Cookie', adminCookie + adminFlags + '0')
+        reply({ ok: true })
+        return
+      }
+      if (path === '/api/activity') {
+        reply(await activity(token, data))
+        return
+      }
       if (path === '/api/logout') {
         await logout(token, data.username)
         // 旧标签页的登出响应可能后到。只吊销本次令牌，避免覆盖其他标签刚登录的 Cookie。

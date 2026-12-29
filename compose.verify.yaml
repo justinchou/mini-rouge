@@ -42,6 +42,7 @@ services:
       DB_HOST: db
       DB_PORT: '3306'
       DB_NAME: mini_rouge_test
+      MINI_ROUGE_ADMIN_PASSWORD: ${VERIFY_ADMIN_PASSWORD:-}
       DB_USER: adventure_test
       DB_PASSWORD: ${VERIFY_PASSWORD:?Use scripts/verify.sh}
     healthcheck:
@@ -75,6 +76,7 @@ services:
     environment:
       TZ: Asia/Shanghai
       QA_LITE: ${QA_LITE:-0}
+      MINI_ROUGE_ADMIN_PASSWORD: ${VERIFY_ADMIN_PASSWORD:-}
       QA_MOBILE: ${QA_MOBILE:-0}
     shm_size: 1gb
     command: npm run test:browser

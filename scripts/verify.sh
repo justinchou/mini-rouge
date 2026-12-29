@@ -33,6 +33,8 @@ fi
 export COMPOSE_DISABLE_ENV_FILE=1
 VERIFY_PASSWORD=$(openssl rand -hex 24)
 export VERIFY_PASSWORD
+VERIFY_ADMIN_PASSWORD=$(openssl rand -hex 24)
+export VERIFY_ADMIN_PASSWORD
 export VERIFY_BROWSER_IMAGE=${MR_BROWSER_IMAGE:-$project-browser}
 compose() {
   docker compose -p "$project" -f compose.verify.yaml "$@"

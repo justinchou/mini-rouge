@@ -23,12 +23,15 @@ export const db = createPool({
 db.on('connection', (connection) => connection.query("SET SESSION time_zone = '+08:00'"))
 
 export async function migrate(down = false) {
-  const file = './migrations/001_players.' + (down ? 'down' : 'up') + '.sql'
-  const sql = await readFile(new URL(file, import.meta.url), 'utf8')
-  for (const stmt of sql.split(';')) if (stmt.trim()) await db.query(stmt)
+  const versions = down ? ['002_activity'] : ['001_players', '002_activity']
+  for (const version of versions) {
+    const file = `./migrations/${version}.${down ? 'down' : 'up'}.sql`
+    const sql = await readFile(new URL(file, import.meta.url), 'utf8')
+    for (const stmt of sql.split(';')) if (stmt.trim()) await db.query(stmt)
+  }
 }
 
-async function transaction<T>(run: (c: PoolConnection) => Promise<T>) {
+export async function transaction<T>(run: (c: PoolConnection) => Promise<T>) {
   const c = await db.getConnection()
   try {
     await c.beginTransaction()
@@ -43,7 +46,7 @@ async function transaction<T>(run: (c: PoolConnection) => Promise<T>) {
   }
 }
 
-const digest = (s: string) => createHash('sha256').update(s).digest('hex')
+export const digest = (s: string) => createHash('sha256').update(s).digest('hex')
 // 单次 scrypt 需要约 32 MiB。小内存实例串行计算，允许少量突发登录排队。
 const waiting: (() => void)[] = []
 let hashing = false
