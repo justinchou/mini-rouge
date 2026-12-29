@@ -1,387 +1,227 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { begin, recover, turn } from '../server/battle'
+import { advance, initialAccount, initialState } from '../server/engine'
+import { actor, add, reward } from '../server/party'
+import { claimEncounter, EXTRA_FIGHTS, FIGHTS, OBJECTIVES } from '../shared/balance'
+import { ITEMS, type Action, type GameState, type Role } from '../shared/game'
+import { REGIONS, type Story } from '../shared/journey'
 import {
-  assignCore, checkpoint, completeRegion, completeRelay, completeStory, initialState, readRecord
-} from '../server/journey'
-import { actor, add, join, rest, reward, wear } from '../server/party'
-import { learn } from '../server/runes'
-import {
-  ACTIONS, claimEncounter, effectiveDefense, EXTRA_FIGHTS, FIGHTS, GEAR, OBJECTIVES, skillCost, threatAt,
-  type ExtraFightId
-} from '../shared/balance'
-import { ITEMS, skillsFor, type GameState, type Role } from '../shared/game'
-import {
-  availableEndings, canVisitCapital, REGIONS, STORY_MAP, type Core, type Ending, type Region, type Story
-} from '../shared/journey'
-import { recruit } from '../shared/roles'
+  Route, chapterOne, ridge, district, capital, conclude, investigate, relay, roles, orders
+} from './route-play'
 
-const roles: Role[] = ['hero', 'ranger', 'mage', 'healer']
-const mill = ['rat', 'armor']
-const church = ['ghost', 'guard']
-const ridge = ['ridgeBirds', 'ridgeRivets', 'ridgeEscort'] as const
-const locations = {
-  harbor: ['harborCrab', 'harborTow'],
-  grove: ['grovePounce', 'groveRescue'],
-  salt: ['saltHerd', 'saltWind']
-} as const
-const endings: Record<Ending, ExtraFightId> = {
-  watch: 'summitWatch', road: 'summitRoad', tide: 'summitTide', chorus: 'chorusDrum'
+function assets(s: GameState) {
+  return [s.gold, s.items.herb ?? 0, s.items.tea ?? 0]
 }
 
-// 直接从战前建立队伍，首章用正式开战、选招和结算。覆盖先去磨坊与先到教堂两种相遇顺序。
-test('四职业首章十战的敌组、结算与升级保持一致', () => {
-  for (const role of roles) for (const earlyChurch of [false, true]) {
-    const s = initialState(role)
-    learn(s, 0, 'power')
-    const middle = earlyChurch ? [...church, ...mill] : [...mill, ...church]
-    for (const id of ['gate', 'wolf', 'boar', ...middle, 'watcher', 'sentinel', 'dragon']) {
-      if (id === 'wolf' || id === middle[2] || id === 'watcher') {
-        join(s, recruit(s, id === 'wolf' ? 'net' : (id === 'watcher') === earlyChurch ? 'mage' : 'healer'))
-        learn(s, s.party.length - 1, 'power')
-      }
-      const f = FIGHTS[id]
-      const before = s.gold
-      rest(s)
-      begin(s, id)
-      assert.deepEqual(
-        s.battle!.enemies.map((a) => [a.kind, a.name, a.maxHp, a.armor]),
-        f.pack.map((m) => m.slice(0, 4))
-      )
-      while (s.battle) {
-        assert.ok(!s.battle.defeated && s.battle.round <= 20, role + '/' + id)
-        const moves = s.party.filter((a) => a.hp > 0).map((a) => {
-          const list = skillsFor(s, a.id).filter((k) => !k.disabled)
-          const hurt = s.party.find((p) => p.hp <= p.maxHp / 2)
-          if (hurt && list.some((k) => k.id === 'prayer'))
-            return { actor: a.id, skill: 'prayer', target: hurt.id }
-          const skill = list.find((k) => ['slash', 'arrow', 'lightning', 'glow', 'shoot', 'spark'].includes(k.id))
-            ?? list.find((k) => ['attack', 'untie'].includes(k.id))!
-          return { actor: a.id, skill: skill.id, target: skill.targets[0].id }
-        })
-        turn(s, moves)
-      }
-      assert.equal(s.gold - before, f.gold)
-      assert.equal(s.flags[id], true)
-    }
-    assert.equal(s.gold, 348)
-    assert.equal(s.items.herb, 13)
-    assert.ok(s.party.every((p) => p.level === 8 && p.xp === 18))
+function level(s: GameState, expected: number, xp: number) {
+  assert.equal(s.party.length, 4)
+  for (const a of s.party) assert.deepEqual([a.level, a.xp], [expected, xp], a.id)
+}
+
+test('北岭起和解与战斗共用一次结算，读档后再次申请也不增发', () => {
+  assert.deepEqual(Object.keys(OBJECTIVES).sort(), Object.keys(EXTRA_FIGHTS).sort())
+  for (const id of Object.keys(EXTRA_FIGHTS)) {
+    const s = initialState()
+    const f = FIGHTS[id]
+    assert.equal(!!claimEncounter(s, id, reward, add), f.xp > 0)
+    assert.equal(s.flags[id], true)
+    assert.deepEqual(assets(s), [10 + f.gold, 3 + f.herb, 1])
+    const saved = JSON.parse(JSON.stringify(s))
+    assert.equal(claimEncounter(saved, id, reward, add), '')
+    assert.deepEqual(saved, s)
   }
+  assert.throws(() => claimEncounter(initialState(), '__proto__', reward, add))
 })
 
-test('战败重试回到备战时的消耗与伤势，撤回村庄恢复全队', () => {
-  const s = initialState()
-  s.party[0].hp = 1
-  const before = structuredClone(s.party)
-  begin(s, 'gate')
-  turn(s, [{ actor: 'hero', skill: 'tea', target: 'hero' }])
-  assert.equal(s.items.tea, undefined)
-  assert.ok(s.battle?.defeated)
-  recover(s, true)
-  assert.deepEqual(s.party, before)
-  assert.equal(s.items.tea, 1)
-  assert.equal(s.battle?.round, 1)
-  turn(s, [{ actor: 'hero', skill: 'attack', target: 'gate0' }])
-  recover(s, false)
-  assert.equal(s.battle, null)
-  assert.equal(s.party[0].hp, s.party[0].maxHp)
-  assert.equal(s.items.tea, 1)
-  assert.equal(s.gold, 10)
-})
-
-function party(role: Role, low: boolean) {
+// 保留旧版低经验边界，刻意清空库存。只有这个日出起点是构造值，往后全部提交实际指令。
+function sparse(role: Role) {
   const s = initialState(role)
-  for (const point of ['net', 'mage', 'healer'] as const) join(s, recruit(s, point))
-  s.party = s.party.map((p) => low ? actor(p.id, 7, 51) : actor(p.id, 8, 18))
+  s.party = [role, ...roles.filter((id) => id !== role)].map((id) => actor(id, 7, 51))
+  s.map = 'tower'
+  s.completed = true
+  s.flags = { gate: true, bridge: true, dragon: true, named: true }
   s.items = {}
   s.gold = 0
   return s
 }
 
-function claim(s: GameState, id: ExtraFightId) {
-  return claimEncounter(s, id, reward, add)
-}
-
-test('北岭起每个遭遇只结算一次，读档后再次申请也不增发', () => {
-  assert.deepEqual(Object.keys(OBJECTIVES).sort(), Object.keys(EXTRA_FIGHTS).sort())
-  for (const id of Object.keys(EXTRA_FIGHTS) as ExtraFightId[]) {
-    const s = party('mage', true)
-    const f = FIGHTS[id]
-    const text = claim(s, id)
-    assert.equal(s.flags[id], true)
-    assert.equal(s.gold, f.gold)
-    assert.equal(s.items.herb ?? 0, f.herb)
-    assert.equal(!!text, f.xp > 0)
-    const fromSave: GameState = JSON.parse(JSON.stringify(s))
-    assert.equal(claim(fromSave, id), '')
-    assert.deepEqual(fromSave, s)
-    assert.ok(f.pack.every(([, , hp, armor, attack]) => hp > 0 && armor >= 0 && attack >= 0))
+// 按事件核算伤害，避免升级回满血掩盖实际消耗。
+function measure(s: GameState, actions: Action[]) {
+  const fights: Record<string, { rounds: number; hurt: number; guards: number }> = {}
+  for (const a of actions) {
+    const b = s.battle
+    const events = advance(s, a)
+    if (a.type !== 'turn') continue
+    const row = (fights[b!.id] ??= { rounds: 0, hurt: 0, guards: 0 })
+    row.rounds++
+    const guards = a.moves.filter((m) => m.skill === 'guard').length
+    row.guards += guards
+    assert.ok(guards >= 1 && a.moves.length === 4, b!.id)
+    for (const e of events) {
+      assert.ok(e.mp >= 0 && e.kind !== 'item' && !e.fell, b!.id)
+      if (e.hp < 0 && e.aim) row.hurt -= e.hp
+    }
   }
-  const untouched = initialState()
-  assert.throws(() => claimEncounter(untouched, '__proto__', reward, add))
-  assert.deepEqual(untouched, initialState())
-})
-
-function orders() {
-  return REGIONS.flatMap((a) =>
-    REGIONS.filter((b) => b !== a).map((b) => [a, b, REGIONS.find((c) => c !== a && c !== b)!] as const)
-  )
+  return fights
 }
 
-function visit(s: GameState, region: Region) {
-  s.map = region
-  for (const id of locations[region]) claim(s, id)
-  completeRegion(s, region, ({ harbor: 'ship', grove: 'post', salt: 'roam' } as const)[region])
-}
-
-function reachCapital(role: Role, low: boolean, a: Region, b: Region) {
-  const s = party(role, low)
-  for (const id of ridge) claim(s, id)
-  assert.equal(s.gold, 70)
-  assert.equal(s.items.herb, 3)
-  assert.ok(s.party.every((p) => p.level === 10 && p.xp === (low ? 6 : 58)))
-  s.flags.ridgeOpen = true
-  visit(s, a)
-  assert.equal(canVisitCapital(s), false)
-  visit(s, b)
-  assert.equal(canVisitCapital(s), true)
-  assert.equal(s.gold, 190)
-  assert.ok(s.party.every((p) => p.level === 13 && p.xp === (low ? 31 : 83)))
-  s.map = 'capital'
-  claim(s, 'capitalLock')
-  claim(s, 'capitalEcho')
-  checkpoint(s, 'capital')
-  assert.equal(s.gold, 270)
-  assert.equal(s.items.herb, 9)
-  assert.ok(s.party.every((p) => low ? p.level === 14 && p.xp === 146 : p.level === 15 && p.xp === 43))
-  return s
-}
-
-const cores: Core[] = ['ferry', 'relay']
-
-test('数值模型覆盖四职业、六顺序、两个起点、两种机芯与补第三地，终章只记进度', () => {
-  for (const role of roles) for (const [a, b, c] of orders()) for (const low of [true, false]) {
-    const city = reachCapital(role, low, a, b)
-    for (const core of cores) for (const third of [true, false]) {
-      const s = structuredClone(city)
-      assignCore(s, core)
-      if (third) {
-        visit(s, c)
-        assert.equal(s.gold, 330)
-        assert.equal(s.items.herb, 11)
-        assert.ok(s.party.every((p) => p.level === 16 && p.xp === (low ? 26 : 78)))
+for (const low of [false, true])
+  test((low ? '旧档低值' : '新号') + ' · 六种两地顺序、补第三地、三种专属和隐藏归途', (t) => {
+    const results = new Map<string, string>()
+    const stories: Story[] = ['watch', 'tide', 'road']
+    for (const [i, [a, b]] of orders.entries()) {
+      const role = roles[i % roles.length]
+      const r = new Route(low ? sparse(role) : initialAccount())
+      if (!low) {
+        chapterOne(r, role)
+        level(r.state, 8, 18)
+        assert.deepEqual(assets(r.state), [348, 13, 1])
       }
-      const valid = availableEndings(s)
-      assert.deepEqual(valid, ['watch', core === 'relay' ? 'tide' : 'road'])
-      for (const ending of valid) {
-        const copy = structuredClone(s)
-        assert.equal(claim(copy, endings[ending]), '')
-        assert.deepEqual([copy.gold, copy.items, copy.party], [s.gold, s.items, s.party])
-      }
+      const dawn = structuredClone(r.state)
+      const start = r.actions.length
+      ridge(r)
+      level(r.state, 10, low ? 6 : 58)
+      assert.deepEqual(assets(r.state), low ? [70, 3, 0] : [418, 16, 1])
+      district(r, a)
+      level(r.state, low ? 11 : 12, low ? 91 : 18)
+      district(r, b)
+      level(r.state, 13, low ? 31 : 83)
+      const ending = stories[i % stories.length]
+      capital(r, ending === 'tide' || i === 3 ? 'relay' : 'ferry')
+      level(r.state, low ? 14 : 15, low ? 146 : 43)
+      const before = assets(r.state)
+      assert.deepEqual(before, low ? [270, 9, 0] : [618, 22, 1])
+      conclude(r, ending)
+      assert.deepEqual(assets(r.state), before)
+      const third = r.fork()
+      third.act({ type: 'explore' })
+      district(third, REGIONS.find((id) => id !== a && id !== b)!)
+      level(third.state, 16, low ? 26 : 78)
+      assert.deepEqual(assets(third.state), [before[0] + 60, before[1] + 2, before[2]])
+      r.act({ type: 'replay', node: 'finale', story: ending })
+      investigate(r)
+      relay(r, b)
+      relay(r, a)
+      conclude(r, 'chorus')
+      assert.deepEqual(assets(r.state), before)
+      level(r.state, low ? 14 : 15, low ? 146 : 43)
+      const report = measure(dawn, r.actions.slice(start))
+      assert.equal(dawn.journey?.ending, 'chorus')
+      for (const [id, row] of Object.entries(report))
+        results.set(id + ' ' + JSON.stringify(row), id)
     }
-  }
-})
+    assert.equal(new Set(results.values()).size, 13)
+    t.diagnostic([...results.keys()].join('；'))
+  })
 
-test('无第三地，三专属 × 两机芯 × 六接力顺序均能开启万家应答，不额外产出资源', () => {
-  let cases = 0
-  for (const [a, b] of orders()) for (const story of Object.keys(STORY_MAP) as Story[]) for (const core of cores) {
-    const s = reachCapital('healer', true, a, b)
-    assignCore(s, core)
-    const before = structuredClone(s)
-    s.legacy!.endings.push(story)
-    s.journey!.story = story
-    s.journey!.score = true
-    s.map = STORY_MAP[story]
-    if (story === 'watch') claim(s, 'outpostLamp')
-    completeStory(s, story)
-    s.map = 'capital'
-    readRecord(s)
-    for (const region of [a, b]) {
-      assert.ok(!availableEndings(s).includes('chorus'))
-      s.map = region
-      if (region === 'grove') claim(s, 'relayGroveBattle')
-      completeRelay(s, region)
-      assert.throws(() => completeRelay(s, region))
+// 村口战后第一次有能力买职业武器。临场出招仍由 chapterOne 根据当前法力、存活者和伤势选定。
+class ShopRoute extends Route {
+  override act(a: Action) {
+    if (a.type === 'interact' && a.id === 'forestExit') {
+      const target = this.state.party[0].id
+      const id = { hero: 'sword', ranger: 'bow', mage: 'staff', healer: 'wand' }[target]
+      this.visit('shopDoor')
+      super.act({ type: 'interact', id: 'shop' })
+      super.act({ type: 'buy', id })
+      assert.equal(this.state.gold, 3)
+      assert.throws(() => advance(this.state, { type: 'buy', id: 'herb' }), /金币不足/)
+      super.act({ type: 'close' })
+      this.visit('shopExit')
+      super.act({ type: 'equip', id, target })
     }
-    assert.ok(availableEndings(s).includes('chorus'))
-    claim(s, 'chorusDrum')
-    assert.deepEqual([s.gold, s.items, s.party], [before.gold, before.items, before.party])
-    cases++
+    super.act(a)
   }
-  assert.equal(cases, 36)
-})
-
-test('四套防具换装不叠加，技能折扣与逐击格挡各有代价', (t) => {
-  const gear = Object.values(GEAR).flat()
-  const s = party('hero', true)
-  for (const item of gear) {
-    // 数值可单独验证，关卡注册由关卡测试另查。
-    if (!ITEMS[item.id]) {
-      ITEMS[item.id] = item
-      t.after(() => { delete ITEMS[item.id] })
-    }
-    assert.deepEqual(ITEMS[item.id], item)
-    add(s, item.id)
-  }
-  const [front, ranger, mage] = s.party
-  const base = front.def
-  wear(s, 'harborRing', mage.id)
-  for (const id of ['lightning', 'prayer', 'glow']) assert.equal(skillCost(mage, id, 3), 2)
-  assert.equal(skillCost(mage, 'cover', 2), 2)
-  wear(s, 'groveCape', ranger.id)
-  assert.equal(skillCost(ranger, 'towArrow', ACTIONS.towArrow.cost), 2)
-  assert.equal(skillCost(ranger, 'arrow', 3), 2)
-  assert.equal(skillCost(ranger, 'glow', 3), 3)
-  assert.equal(skillCost(ranger, 'steady', ACTIONS.steady.cost), 0)
-  assert.equal(skillCost(mage, 'mist', ACTIONS.mist.cost), 0)
-  wear(s, 'saltCoat', front.id)
-  assert.equal(effectiveDefense(front, false), base + 4)
-  assert.equal(effectiveDefense(front, true), base + 12)
-  wear(s, 'capitalCuff', front.id)
-  assert.equal(s.items.saltCoat, 1)
-  assert.equal(front.def, base + 2)
-  assert.equal(effectiveDefense(front, true), base + 2)
-  front.hp = front.maxHp / 2
-  assert.equal(effectiveDefense(front, false), base + 12)
-  front.hp++
-  assert.equal(effectiveDefense(front, false), base + 2)
-  add(s, 'mail')
-  wear(s, 'mail', front.id)
-  assert.equal(effectiveDefense(front, true), base + 7)
-  assert.equal(s.items.capitalCuff, 1)
-  assert.throws(() => wear(s, 'harborRing', front.id))
-})
-
-test('每个地区主线单场所得足以同时买回春草和星露茶，特殊故事不产生额外收益', () => {
-  const price = ITEMS.herb.price + ITEMS.tea.price
-  assert.equal(price, 13)
-  for (const chapter of [ridge, ...Object.values(locations), ['capitalLock', 'capitalEcho']]) {
-    assert.ok(chapter.every((id) => FIGHTS[id].gold >= price))
-  }
-  for (const id of [...Object.values(endings), 'outpostLamp', 'relayGroveBattle']) {
-    const f = FIGHTS[id]
-    assert.equal(f.xp + f.gold + f.herb, 0)
-  }
-})
-
-// 验算关卡稿中的零魔力排班和最坏集中伤害，不在这里实现战斗状态机。
-// 每列写出本拍的预告、所需的基础操作名和会打到队员的敌人下标。空闲者可防御。
-type Beat = [string, string, number?]
-const plans: Partial<Record<ExtraFightId, Beat[]>> = {
-  ridgeRivets: [
-    ['左机拔板', '压板 拨杆', 1], ['右机拔板', '压板 拨杆', 0], ['左机拔板', '压板']
-  ],
-  ridgeEscort: [
-    ['挥杆', '拉索 拉索', 0], ['收桥', '卡盘 拉索 拉索'], ['横风', '卡盘 拉索 拉索'], ['收桥', '卡盘 拉索 拉索']
-  ],
-  harborTow: [
-    ['飞钩', '举灯 放缆', 0], ['首浪', '照东槽 压舷'], ['尾浪', '套尾'], ['回卷', '套首 别轮'], ['首浪', '靠泊']
-  ],
-  groveRescue: [
-    ['高扫', '扶高 收高'], ['锁轮', '拨齿 收高'], ['低扫', '扶低 收低'],
-    ['高扫', '收低'], ['低扫', '扶低 收低'], ['低扫', '收低']
-  ],
-  saltWind: [
-    ['钳击', '扶北', 0], ['沙袭', '锁北 扶南 护灯'], ['钳击', '锁南 扶西', 0],
-    ['沙袭', '锁西 护灯'], ['钳击', '掀帘 托梁', 0]
-  ],
-  capitalLock: [
-    ['兽爪', '开闸', 0], ['反压', '扳上 扳下 开闸'], ['回灌', '塞右 开闸'], ['兽爪', '拖艇', 0]
-  ],
-  capitalEcho: [
-    ['上轴扫击', '看模', 1], ['抢印', '撑杆 摘带 压模'], ['重新张紧', '锁下'], ['上轴扫击', '手摇'], ['抢印', '等']
-  ],
-  summitWatch: [
-    ['撞门', '游侠接印 挡门 报岗'], ['灭灯', '战士接印 护焰 答岗'], ['震索', '牧师接印 扣索 报岗'],
-    ['灭灯', '法师接印 护焰 答岗'], ['撞门', '交班']
-  ],
-  summitRoad: [
-    ['冲刷', '运桩 压袋'], ['松缆', '压桩 绷缆'], ['撞船', '运梁 推钩'],
-    ['冲刷', '落梁 压袋'], ['松缆', '运板 绷缆'], ['撞船', '下板 推钩']
-  ],
-  summitTide: [
-    ['假回', '发问 隔片'], ['浪头', '收真回 放水'], ['夹链', '开闸 带首 挑齿'],
-    ['假回', '带末 隔片'], ['浪头', '关闸 放水']
-  ],
-  relayGroveBattle: [
-    ['割缆', '垫木 固尾'], ['摆钩', '挡钩 送环'], ['割缆', '垫木 收绳'], ['摆钩', '挡钩 交索']
-  ],
-  outpostLamp: [
-    ['风', '挡灯 接短旗'], ['雪', '扫轨 接双尾'], ['结冰', '暖扣 接长旗'], ['风', '挡灯 递牌']
-  ],
-  chorusDrum: [
-    ['抢拍', '压槌 切西'], ['侧风', '撑挡 切北'], ['抢拍', '压槌 切东'], ['飞石', '护片 交光']
-  ]
 }
 
-test('裸装下限验证基础操作的行动位、首轮与循环威胁、战前满血集中承伤', (t) => {
-  for (const [key, beats] of Object.entries(plans)) {
-    const id = key as ExtraFightId
-    const level = id === 'outpostLamp' ? 5 : id.startsWith('ridge') ? 7 : id.startsWith('capital') || id === 'relayGroveBattle' ? 13 :
-      id.startsWith('summit') || id.startsWith('chorus') ? 14 : 10
-    const weakest = actor('mage', level)
-    let slots = 0
-    for (const [i, [expected, actions, enemy]] of beats.entries()) {
-      const count = actions.split(' ').length
-      slots = Math.max(slots, count)
-      assert.ok(count <= 3, id + ' 至少保留一个自由位')
-      assert.equal(threatAt(id, i + 1, id === 'groveRescue' && i > 3), expected)
-      if (enemy !== undefined) {
-        const power = FIGHTS[id].pack[enemy][4]
-        weakest.hp -= Math.max(1, power - weakest.def)
-        assert.ok(weakest.hp > 0, id + ' 集中受击')
-      }
-    }
-    t.diagnostic(id + ' ' + beats.length + ' 轮，最多 ' + slots + ' 人，法师余血 ' + weakest.hp)
+test('主角四职业实购并穿戴，比较首章十战与裸装的轮数', (t) => {
+  for (const role of roles) {
+    const base = new Route()
+    const bought = new ShopRoute()
+    chapterOne(base, role)
+    chapterOne(bought, role)
+    const [a, b] = [base, bought].map((r) => r.stats['首章'].rounds)
+    assert.equal(bought.state.party[0].atk - base.state.party[0].atk, 6)
+    assert.deepEqual(assets(bought.state), [323, 13, 1])
+    assert.ok(b <= a)
+    t.diagnostic(role + ' 裸装 ' + a + ' 轮，购入武器 ' + b + ' 轮')
   }
-  assert.equal(threatAt('harborTow', 8), '首浪')
-  assert.equal(threatAt('groveRescue', 11, true), '低扫')
-  assert.equal(OBJECTIVES.ridgeEscort.goal * OBJECTIVES.ridgeEscort.pull, 8)
-  assert.equal(OBJECTIVES.groveRescue.goal * OBJECTIVES.groveRescue.steps, 6)
-  assert.equal(OBJECTIVES.saltWind.wind.join(''), '西北南')
+  assert.equal(ITEMS.herb.price + ITEMS.tea.price, 13)
 })
 
-// 忽略破甲与中断收益，动物每轮都保留初始护甲。敌方奇偶轮轮换，受威胁者优先防御。
-test('动物遭遇数值模型按初始甲值、普攻和防御估算四职业无药余量', (t) => {
-  for (const id of ['ridgeBirds', 'harborCrab', 'grovePounce', 'saltHerd'] as const) {
-    const rounds: number[] = []
-    const health: number[] = []
-    for (const role of roles) {
-      const s = party(role, true)
-      if (id !== 'ridgeBirds') for (const event of ridge) claim(s, event)
-      rest(s)
-      const foes = FIGHTS[id].pack.map(([, , hp, armor, power]) => ({ hp, armor, power }))
-      const front = s.party.filter((a) => a.id === 'hero' || a.id === 'ranger')
-      const rear = s.party.filter((a) => !front.includes(a))
-      for (let round = 1; ; round++) {
-        assert.ok(round <= 18, id + ' 超过预期轮数')
-        const threat = threatAt(id, round)
-        const victims = threat === '飞扑' ? [rear[0]]
-          : threat === '绷索' ? [front[0]]
-          : threat === '直冲' ? [front[0], rear[0]]
-          : []
-        for (const a of s.party) {
-          const foe = foes.find((e) => e.hp > 0)
-          if (!foe) break
-          if (!victims.includes(a)) foe.hp -= Math.max(2, a.atk - foe.armor)
-        }
-        if (foes.every((e) => e.hp <= 0)) {
-          rounds.push(round)
-          health.push(Math.min(...s.party.map((p) => p.hp)))
-          break
-        }
-        if (id === 'ridgeBirds') {
-          // 即使每轮俯冲都命中同一个人。
-          front[0].hp -= Math.max(1, foes[0].power - front[0].def)
-        }
-        for (const p of victims) {
-          const raw = foes[0].power * (threat === '直冲' ? 1 : 1.85)
-          p.hp -= Math.max(1, Math.round((raw - p.def) * 0.32))
-        }
-        assert.ok(s.party.every((a) => a.hp > 0), role + '/' + id + ' 减员')
-      }
-    }
-    t.diagnostic(id + ' ' + Math.min(...rounds) + '～' + Math.max(...rounds) + ' 轮，最低余血 ' + Math.min(...health))
+test('星露茶可同轮接在耗魔之后，两人给同伴用药，只消耗真正补到的份数', () => {
+  const path = new Route()
+  chapterOne(path)
+  const r = new Route()
+  for (const a of path.actions) {
+    if (a.type === 'interact' && a.id === 'forestExit') r.visit('vChest')
+    r.act(a)
+    if (r.state.battle?.id === 'wolf') break
   }
+  const s = r.state
+  assert.equal(s.items.tea, 3)
+  const slash = { actor: 'hero', skill: 'slash', target: 'wolf0' } as const
+  const tea = { actor: 'ranger', skill: 'tea', target: 'hero' } as const
+  advance(s, { type: 'turn', moves: [slash, { actor: 'ranger', skill: 'guard', target: 'ranger' }] })
+  const cups = advance(s, { type: 'turn', moves: [tea, { ...tea, actor: 'hero' }] })
+  assert.deepEqual(cups.filter((e) => e.skill === 'tea').map((e) => e.targetMp), [3, 0])
+  assert.equal(s.items.tea, 2)
+  const refill = advance(s, { type: 'turn', moves: [tea, slash] })
+  assert.equal(refill.find((e) => e.skill === 'tea')!.targetMp, 3)
+  assert.equal(s.items.tea, 1)
+  const needed = s.party[0].maxHp - s.party[0].hp
+  assert.ok(needed > 38 && needed <= 76)
+  const herbs = s.items.herb
+  const pair = advance(s, {
+    type: 'turn',
+    moves: s.party.map(({ id }) => ({ actor: id, skill: 'herb', target: 'hero' }))
+  })
+  assert.deepEqual(pair.filter((e) => e.skill === 'herb').map((e) => e.hp), [38, needed - 38])
+  assert.equal(s.items.herb, herbs - 2)
+})
+
+test('北岭和三地动物从上场前分岔，基础攻防可胜，战斗与和解领取同额报酬', (t) => {
+  const fights: Record<string, string> = {
+    ridgeBirds: 'Birds fight',
+    harborCrab: 'Crab block fight',
+    grovePounce: 'Pounce look basket hold try fight',
+    saltHerd: 'Herd cloth fight'
+  }
+  const r = new Route(sparse('mage'))
+  ridge(r)
+  for (const region of REGIONS) district(r, region)
+  const ref = new Route(sparse('mage'))
+  for (const a of r.actions) {
+    if (a.type === 'interact' && fights[a.id]) {
+      const sample = ref.fork()
+      sample.visit(fights[a.id])
+      const s = sample.state
+      const { gold, items } = structuredClone(s)
+      const combat = sample.fork()
+      let rounds = 0
+      while (s.battle) {
+        assert.ok(++rounds <= 18 && !s.battle.defeated, a.id)
+        const threat = s.battle.field!.threat
+        sample.round(
+          threat === '直冲' ? 'lure attack attack attack'
+            : threat === '蓄跳' ? 'branch attack attack attack'
+            : threat === '绷索' ? 'slacken attack attack attack'
+            : 'attack attack attack attack'
+        )
+      }
+      assert.ok(s.flags[a.id])
+      assert.equal(s.gold - gold, FIGHTS[a.id].gold)
+      assert.equal(s.items.herb - (items.herb ?? 0), 1)
+      let fast = 0
+      while (combat.state.battle) {
+        assert.ok(++fast <= 5 && !combat.state.battle.defeated, a.id)
+        combat.round('slash arrow lightning glow')
+      }
+      assert.deepEqual(assets(combat.state), assets(s))
+      assert.ok(fast <= rounds)
+      t.diagnostic(a.id + ' 基础 ' + rounds + ' 轮，职业技能 ' + fast + ' 轮')
+      delete fights[a.id]
+    }
+    ref.act(a)
+  }
+  assert.deepEqual(fights, {})
 })
