@@ -34,7 +34,7 @@ export function pathTo(from: Pos, to: Pos, walk: (x: number, z: number) => boole
       const x = point.x + a * unit,
         z = point.z + b * unit
       const k = key(x, z)
-      if (visited.has(k) || !walk(x, z)) continue
+      if (visited.has(k) || !walk(x, z) || !walk((point.x + x) / 2, (point.z + z) / 2)) continue
       if (a && b && (!walk(x, point.z) || !walk(point.x, z))) continue
       visited.add(k)
       queue.push({ x, z, prev: i })
@@ -46,23 +46,24 @@ export function pathTo(from: Pos, to: Pos, walk: (x: number, z: number) => boole
 // 记录最近几米的真实脚印，让队友按走过的距离排成一列。
 export class PartyTrail {
   private points: Pos[] = []
-  private spacing = 1.08
+  private spacing = 1.44
 
   start(at: Pos, walk: (x: number, z: number) => boolean) {
     this.points = [{ x: at.x, z: at.z }]
     // 读档时优先沿入口反方向排列，遇到窄道就选择可行的一侧。
-    for (const dir of [0, 1, -1, 2, -2, 3, -3, 4]) {
+    const count = Math.ceil((3 * this.spacing) / 0.09)
+    for (const dir of [1, -1, 0, 2, -2, 3, -3, 4]) {
       const dx = Math.sin((dir * Math.PI) / 4),
         dz = Math.cos((dir * Math.PI) / 4)
       const line = [this.points[0]]
-      for (let i = 1; i <= 36; i++) {
+      for (let i = 1; i <= count; i++) {
         const x = at.x + i * 0.09 * dx,
           z = at.z + i * 0.09 * dz
         if (!walk(x, z)) break
         line.push({ x, z })
       }
       if (line.length > this.points.length) this.points = line
-      if (line.length === 37) break
+      if (line.length === count + 1) break
     }
   }
   advance(at: Pos) {
@@ -78,7 +79,37 @@ export class PartyTrail {
       }
     }
   }
+  // 急转折返时让同伴从足迹侧面让行。狭窄处没有落脚点，等队首通过再跟上。
+  formation(size: number, walk: (x: number, z: number) => boolean) {
+    const line: (Pos | undefined)[] = [this.points[0]]
+    for (let i = 1; i < size; i++) {
+      const at = this.behind(i)
+      const gap = (mark: Pos) =>
+        line.reduce<number>((d, p) => (p ? Math.min(d, distance(p, mark)) : d), Infinity)
+      const d = gap(at)
+      if (d >= 1.05 && walk(at.x, at.z)) {
+        line.push(at)
+        continue
+      }
+      const ahead = this.behind(i - 0.21)
+      const yaw = Math.atan2(ahead.x - at.x, ahead.z - at.z)
+      const step = Math.sqrt(Math.max(0, 1.05 ** 2 - d ** 2))
+      let spot: Pos | undefined
+      for (const sign of [1, -1]) {
+        const x = at.x + sign * step * Math.cos(yaw),
+          z = at.z - sign * step * Math.sin(yaw)
+        if (gap({ x, z }) < 0.9) continue
+        if ([0.25, 0.5, 0.75, 1].every((t) => walk(at.x + (x - at.x) * t, at.z + (z - at.z) * t))) {
+          spot = { x, z }
+          break
+        }
+      }
+      line.push(spot)
+    }
+    return line
+  }
   behind(slot: number): Pos {
+    if (!slot) return this.points[0]
     let left = slot * this.spacing
     for (let i = 1; i < this.points.length; i++) {
       const a = this.points[i - 1],
