@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage } from 'node:http'
 import { isIP } from 'node:net'
+import pkg from '../package.json' with { type: 'json' }
 import { ApiError, check } from './errors'
 import { authenticate, db, lifetime, logout, migrate, readState, session } from './store'
 
@@ -53,6 +54,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET') {
       if (path === '/api/health') {
         await db.query('SELECT 1')
+        res.setHeader('X-Mini-Rouge-Version', 'v' + pkg.version)
         reply({ ok: true })
         return
       }

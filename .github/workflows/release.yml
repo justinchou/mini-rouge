@@ -40,6 +40,7 @@ jobs:
           PROD_DB_PASSWORD=$(openssl rand -hex 24)
           PROD_DB_ROOT_PASSWORD=$(openssl rand -hex 24)
           export PROD_DB_PASSWORD PROD_DB_ROOT_PASSWORD
+          npm version --no-git-tag-version --allow-same-version --ignore-scripts "${VERSION#v}"
           docker compose -f compose.prod.yaml -f compose.release.yaml build web api
 
           # CI 额外挂载测试与美术资源，MySQL 使用独立的临时卷。
