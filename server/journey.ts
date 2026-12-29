@@ -254,6 +254,8 @@ function replaceWorld(s: GameState, world: Snapshot, plays: number) {
 }
 
 export function start(s: GameState, role: Role, name: string) {
+  // 旧首章允许在对话、战斗和日出时重开。次日起和换档共用自由活动条件。
+  check((!s.flags.dawn && !s.journey?.finale) || canSwitchAdventure(s), '请先完成当前任务，再重新出发')
   check(!s.legacy?.suspended, '请先返回暂存的冒险，再决定是否重新出发')
   const chosen = playerName(name, role)
   const next = initialState(role)
@@ -339,6 +341,7 @@ function resetInvestigation(s: GameState, story: Story) {
 
 export function replay(s: GameState, a: Replay) {
   const log = s.legacy
+  check(canSwitchAdventure(s), '请先完成当前任务，再重新出发')
   check(!log?.suspended, '请先返回暂存的冒险，再决定是否重新出发')
   check(
     log && typeof a.story === 'string' && Object.hasOwn(STORY_MAP, a.story) && log.endings.includes(a.story),

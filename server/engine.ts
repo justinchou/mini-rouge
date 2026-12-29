@@ -74,7 +74,8 @@ export function advance(s: GameState, a: Action): BattleEvent[] {
   if (a.position != null) {
     const { x, z } = a.position
     check(Number.isFinite(x) && Number.isFinite(z) && Math.abs(x) <= 30 && Math.abs(z) <= 30, '位置超出地图')
-    s.position = { x, z }
+    // 旅行成功后落在目的地入口。非法跳转不能顺带写入出发地坐标。
+    if (a.type !== 'travel') s.position = { x, z }
   }
   switch (a.type) {
     case 'travel':

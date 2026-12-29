@@ -12,7 +12,9 @@ import {
   completeRelay,
   completeStory,
   finishEnding,
+  replay,
   readRecord,
+  start,
   travel,
   unlockKeepsake
 } from '../server/journey'
@@ -27,20 +29,25 @@ import {
   type Core,
   type Story
 } from '../shared/journey'
-import { quests, ROLES, type Action, type GameState, type Role } from '../shared/game'
+import { POINTS, quests, ROLES, type Action, type GameState, type Role } from '../shared/game'
 import { recruit } from '../shared/roles'
-import { landIds, lands, landReady } from '../shared/lands'
+import { landFor, landIds, lands, landReady } from '../shared/lands'
 import { db, session, authenticate } from '../server/store'
 
-// 单独测试跨章状态机时，用一个出口代表尚未接入的关卡，不替换已有地标和关卡脚本。
-for (const id of landIds) {
-  if (landReady(id) || id === 'ridge') continue
-  const module = lands[id]
-  lands[id] = { ...module, points: [{ map: id, id: id + 'Exit', name: '出口', kind: 'exit', x: 0, z: 0 }] }
-  test.after(() => {
-    lands[id] = module
-  })
-}
+test('北岭、三地、王城、终章和三张专属地图使用正式地标，村中早餐也能分发', () => {
+  assert.deepEqual(landIds, ['ridge', ...REGIONS, 'capital', 'summit', ...Object.values(STORY_MAP)])
+  const seen = new Set<string>()
+  for (const map of landIds) {
+    assert.ok(landReady(map), map)
+    for (const point of lands[map].points) {
+      assert.equal(landFor(point.id), map)
+      assert.equal(POINTS[point.id].map, point.map)
+      assert.ok(!seen.has(point.id), point.id)
+      seen.add(point.id)
+    }
+  }
+  assert.ok(seen.has('ridgeBreakfast'))
+})
 
 // 单测只模拟已完成的关卡事件。首章进入教堂、换职业、谱架、快速旅行和重玩均走正式指令。
 function oldSave(role: Role = 'hero') {
@@ -100,6 +107,43 @@ function ending(s: GameState, story: Story) {
   finishEnding(s, story, ['送达'])
   assert.throws(() => finishEnding(s, story, ['再领一次']))
 }
+
+test('确认后不允许覆盖终章，保留通关后探索、再次启程和原首章重开', () => {
+  const s = oldSave()
+  king(s, 'harbor', 'grove', 'ferry')
+  const again = { type: 'replay', node: 'finale', story: 'watch' } as const
+  const fresh = { role: 'hero', name: '小春' } as const
+  for (const first of [true, false]) {
+    if (!first) advance(s, again)
+    beginFinale(s, 'watch')
+    const before = structuredClone(s)
+    for (const action of [
+      { type: 'restart', ...fresh },
+      { type: 'create', ...fresh },
+      again,
+      { ...again, node: 'start', ...fresh },
+      { type: 'explore' },
+      { type: 'resume' },
+      { type: 'continue' },
+      { type: 'travel', map: 'church', position: { x: 1, z: 1 } }
+    ] as const) {
+      assert.throws(() => advance(s, action))
+      assert.deepEqual(s, before)
+    }
+    assert.throws(() => start(s, 'hero', fresh.name))
+    assert.throws(() => replay(s, again))
+    assert.deepEqual(s, before)
+    finishEnding(s, 'watch', ['送达'])
+  }
+  advance(s, { type: 'explore' })
+  assert.equal(s.map, 'capital')
+  advance(s, { type: 'restart', ...fresh })
+  advance(s, { type: 'interact', id: 'elder' })
+  assert.ok(s.panel)
+  advance(s, { type: 'restart', ...fresh })
+  assert.equal(s.panel, null)
+  assert.equal(s.map, 'village')
+})
 
 test('旧通关档从次日早餐继续，保留队伍、村务、库存与训练，首章箱子单独计数', () => {
   const s = oldSave('mage')
