@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { breakfast } from '../../breakfast'
 import { village } from '../../village'
+import type { V } from '../../clay'
 import { shot, type Garden, type Terrain } from '../../land'
 import { bench, brass, ink, rimGold, part, motion } from '../../workshop'
 import { drive, reveal, sides, teal, scarlet } from '../regions/craft'
@@ -120,9 +121,61 @@ export function home(g: Garden): Terrain {
     '新爪印',
     [-3.685, 0.052, -1.531],
     (b) => {
-      b.ball(0x603e35, [0, 0, 0], [0.146, 0.012, 0.18])
-      b.bud(0x412621, [0, 0, 0.149], [0.093, 0.014, 0.144])
-      b.bud(0xbe8959, [0.028, 0.009, 0.293], [0.144, 0.027, 0.032])
+      // 果酱印里正中那一趾。向前收窄的指腹压出鳞纹，爪尖带起一小道湿泥。
+      const centre: V = [0, 0.014, -0.062]
+      function edge(i: number, r: number, h: number): V {
+        const a = (i * Math.PI) / 10
+        const z = Math.cos(a)
+        return [0.156 * r * Math.sin(a) * (1 - 0.263 * z) + 0.016 * z, h, centre[2] + 0.223 * r * z]
+      }
+      const rim = (n: number) =>
+        edge(n, 1.06 + 0.047 * Math.sin(3.2 * n), 0.031 + 0.008 * Math.sin(n * Math.PI * 0.7))
+      const base = (n: number) => edge(n, 1.28 + 0.108 * Math.cos(n * Math.PI * 0.9), -0.016)
+      for (let i = 0; i < 20; i++) {
+        const j = i + 1
+        const p = edge(i, 0.83, 0.014),
+          q = edge(j, 0.83, 0.014)
+        b.tri(0x55302a, centre, p, q, [1.1, 0.77, 0.77])
+        b.tri(0x48262a, p, rim(i), q)
+        b.tri(0x522b27, rim(i), rim(j), q)
+        b.tri(0xa2623c, rim(i), base(i), base(j))
+        b.tri(0xb77849, rim(i), base(j), rim(j))
+      }
+      for (const [z, w] of [
+        [-0.155, 0.077],
+        [-0.066, 0.121],
+        [0.029, 0.1]
+      ]) {
+        const point = (n: number): V => [n * w * 0.333, 0.016, z - 0.004 * n * n]
+        for (let j = -3; j < 3; j++) {
+          b.bar(0x814735, point(j), point(j + 1), 0.009)
+          if (j % 2 === 0) b.bud(0x6d3c30, [point(j)[0] + 0.023, 0.016, z + 0.03], [0.022, 0.004, 0.019])
+        }
+      }
+      // 弧形爪尖沿离地的方向刮走泥，外沿积得更高。
+      function groove(n: number, side: number): V {
+        const t = n / 6
+        return [
+          0.031 - 0.151 * t * t + side * 0.074 * (1 - t),
+          0.048 - 0.028 * t,
+          0.128 + 0.191 * t + side * 0.029 * (1 - t)
+        ]
+      }
+      for (let j = 0; j < 6; j++) {
+        const l = groove(j, -1),
+          r = groove(j, 1),
+          p = groove(j + 1, -1),
+          q = groove(j + 1, 1)
+        b.tri(0x30191b, l, p, r)
+        if (j < 5) b.tri(0x30191b, p, q, r)
+        b.bar(0x8d4b31, l, p, 0.011)
+        b.bar(0xb77548, r, q, 0.015)
+      }
+      for (const d of sides) {
+        b.bud(0xb27746, [d * 0.106, 0.02, 0.154], [0.043, 0.029, 0.051])
+        b.bud(0xbd7751, [d * 0.23, 0.011, -0.034 + d * 0.12], [0.031, 0.023, 0.021])
+        b.bud(0xad6d42, [d * 0.184, 0.006, -0.119], [0.059, 0.024, 0.092])
+      }
     },
     (s) => s.puzzle.summitPalm > 0 || !!s.flags.summitPalm
   )
