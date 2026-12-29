@@ -610,6 +610,12 @@ export function chapters(play: Play, old: GameState, s: GameState, id: string, k
     at('stone', 0.74)
     return at(k === 'confirmStation' ? 'glass' : 'cloth', 0.87, 0.16)
   }
+  if (id === 'capitalDoor' && k === 'fit' && !old.items.capitalWedge && s.items.capitalWedge) {
+    at('bronze', 1.41)
+    at('cog', 0.92, 0.094)
+    at('iron', 0.78, 0.263)
+    return at('pin', 1.12, 0.292)
+  }
   if (id === 'capitalPeaks' && ['west', 'east', 'both'].includes(k)) {
     at('pin')
     if (k !== 'east') for (const t of [0.13, 0.64]) play('call', 0.169, 1.31, t, -0.51)

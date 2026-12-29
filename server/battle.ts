@@ -16,6 +16,7 @@ import {
   EXTRA_FIGHTS,
   claimEncounter,
   effectiveDefense,
+  wedgeBonus,
   type ExtraFightId
 } from '../shared/balance'
 import { field, Round } from './encounters/round'
@@ -254,6 +255,8 @@ export function turn(s: GameState, moves: Move[]) {
             ? Math.floor(e.armor / 2)
             : e.armor
       let n = Math.max(2, Math.round(a.atk * mult) - def)
+      const bonus = skill === 'attack' ? wedgeBonus(s, a, e.kind) : 0
+      n += bonus
       if (skill === 'attack' && b.field?.paper) {
         n = Math.floor(n / 2)
         b.field.paper = false
@@ -264,7 +267,8 @@ export function turn(s: GameState, moves: Move[]) {
       ev.hp = -n
       ev.kind = magic ? 'magic' : 'attack'
       if (skill === 'attack') ev.mp = Math.min(1, a.maxMp - a.mp)
-      ev.text = prefix + '　' + e.name + ' −' + n
+      const strike = skill === 'attack' ? a.name + ' · ' + (bonus ? '拆机楔' : '攻击') : prefix
+      ev.text = strike + '　' + e.name + ' −' + n
     }
     a.mp += ev.mp
     events.push(ev)

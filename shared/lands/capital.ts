@@ -1,8 +1,8 @@
 import type { GameState, Item, Landmark, Pos } from '../game'
-import { GEAR } from '../balance'
+import { GEAR, WEDGE } from '../balance'
 import { availableEndings, canVisitCapital, storyUnlocked, type Ending, type Region } from '../journey'
 
-export const items: Item[] = [...GEAR.capital]
+export const items: Item[] = [...GEAR.capital, WEDGE]
 
 function point(id: string, name: string, kind: Landmark['kind'], x: number, z: number): Landmark & Pos {
   return { id: 'capital' + id, name, map: 'capital', kind, x, z }

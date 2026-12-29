@@ -1,4 +1,4 @@
-import { skillCost } from './balance'
+import { skillCost, wedgeBonus, WEDGE } from './balance'
 import { extraSkills } from './combat'
 import type { GameState, Item, Landmark, MapId, Monster, Role, Skill } from './game'
 import { pointName, recruit, roleName } from './roles'
@@ -256,7 +256,8 @@ export function skillsFor(s: GameState, actor: Role): Skill[] {
   const a = s.party.find((p) => p.id === actor),
     b = s.battle
   if (!b || b.defeated || !a || a.hp <= 0) return []
-  const enemies = b.enemies.filter((e) => e.hp > 0 && !b.field?.ally).map(({ id, name }) => ({ id, name }))
+  const active = b.enemies.filter((e) => e.hp > 0 && !b.field?.ally)
+  const enemies = active.map(({ id, name }) => ({ id, name }))
   const mates = s.party.map(({ id, name }) => ({ id, name }))
   const me = [{ id: actor, name: a.name }]
   const list: Skill[] = extraSkills(s, actor)
@@ -275,7 +276,15 @@ export function skillsFor(s: GameState, actor: Role): Skill[] {
     if (actor === 'mage' && b.lock > 0)
       skill('spark', '解扣电光', 3, '震开三层卡扣', [{ id: 'lock', name: '铜卡扣' }])
   } else {
-    skill('attack', '攻击', 0, '普通攻击，恢复 1 点魔力', enemies)
+    const canPry = active.some((e) => wedgeBonus(s, a, e.kind))
+    const tip = canPry ? '，对可拆机关额外造成 ' + WEDGE.power + ' 点伤害' : ''
+    const targets = canPry
+      ? active.map((e) => ({
+          id: e.id,
+          name: e.name + (wedgeBonus(s, a, e.kind) ? ' · 可拆' : '')
+        }))
+      : enemies
+    skill('attack', canPry ? '攻击·拆机' : '攻击', 0, '普通攻击，恢复 1 点魔力' + tip, targets)
     if (actor === 'hero')
       skill(
         'slash',

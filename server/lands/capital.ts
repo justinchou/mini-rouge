@@ -1,4 +1,5 @@
 import type { GameState, Panel } from '../../shared/game'
+import { WEDGE } from '../../shared/balance'
 import {
   availableEndings,
   CORE_NAMES,
@@ -150,7 +151,8 @@ function well(s: GameState, id: string, a: string) {
 
 function box(s: GameState, id: string, a: string) {
   const f = s.flags
-  if (f.capitalBox) return note(s, '空箱', '「请最累的人先戴。」上翻的袖口和向内的手掌仍托着灯。')
+  const offer = s.items[WEDGE.id] ? '' : '\n箱底小字「想拆齿轮，回侧门找渡工装楔子。」'
+  if (f.capitalBox) return note(s, '空箱', '「请最累的人先戴。」上翻的袖口和向内的手掌仍托着灯。' + offer)
   if (a === 'left') f.capitalSleeve = !f.capitalSleeve
   if (a === 'right') f.capitalPalm = !f.capitalPalm
   if (a === 'give' && f.capitalSleeve && f.capitalPalm) {
@@ -159,7 +161,7 @@ function box(s: GameState, id: string, a: string) {
     return note(
       s,
       '交班袖盾',
-      '灯落进右手。箱底写着「请最累的人先戴」。获得交班袖盾，防御加 2，生命不高于一半时另加 10。'
+      '灯落进右手。箱底写着「请最累的人先戴」。获得交班袖盾，防御加 2，生命不高于一半时另加 10。' + offer
     )
   }
   const wrong = a === 'give' || a === 'take'
@@ -197,6 +199,21 @@ function water(s: GameState, id: string, a: string) {
     case 'capitalWell':
       return well(s, id, a)
     case 'capitalDoor':
+      if (f.capitalBox) {
+        if (s.items[WEDGE.id]) return note(s, '袖口里的铜齿', WEDGE.description)
+        if (a === 'fit') {
+          check(s.gold >= WEDGE.price, '金币不足')
+          s.gold -= WEDGE.price
+          add(s, WEDGE.id)
+          return note(s, '渡工敲紧了拆机楔', WEDGE.description + '还剩 ' + s.gold + ' 金。')
+        }
+        const price = WEDGE.price + ' 金'
+        const text =
+          `渡工「把楔子藏进袖盾。谁戴它，谁的普通攻击就能多拆 ${WEDGE.power} 点机关耐久。` +
+          `比方说，把石鳃拆了，反压就停了。排水还得靠你们。」\n装一次 ${price}。现有 ${s.gold} 金。`
+        if (s.gold < WEDGE.price) return note(s, '拆机楔', text)
+        return ask(s, id, '值班室 · 拆机楔', text, { fit: '付 ' + price + ' 装入交班袖盾' })
+      }
       if (a === 'touch') f.capitalDoor = true
       if (f.capitalDoor)
         return note(

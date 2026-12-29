@@ -285,6 +285,24 @@ export function skillCost(a: Pick<Actor, 'armor'>, id: string, cost: number) {
   return reduced ? Math.max(0, cost - 1) : cost
 }
 
+// 楔子装进袖盾，换穿时一起交接。上轴的共带只可暂时打滑，不能用楔子拆断。
+const wedgePower = 220
+export const WEDGE: Item = {
+  id: 'capitalWedge',
+  name: '拆机楔',
+  slot: 'quest',
+  price: 240,
+  power: wedgePower,
+  description: '已装入交班袖盾。佩戴者普攻可拆机关时，额外造成 ' + wedgePower + ' 点伤害。'
+}
+const mechanisms = new Set<Monster>([
+  'winchBuoy', 'craneArm', 'pulley', 'sluiceBeast', 'echoShaft', 'sealKeeper',
+  'ferryWinch', 'tideGate', 'replyDrum', 'frostLamp', 'bellRig'
+])
+export function wedgeBonus(s: GameState, a: Actor, target: Monster) {
+  return s.items[WEDGE.id] && a.armor === 'capitalCuff' && mechanisms.has(target) ? WEDGE.power : 0
+}
+
 // wear 已加面板防御。掩护接多段伤害时逐次取受击者当前生命，避免给被护者叠加装备。
 export function effectiveDefense(a: Pick<Actor, 'armor' | 'def' | 'hp' | 'maxHp'>, guarded: boolean) {
   if (a.armor === 'saltCoat' && guarded) return a.def + braced
