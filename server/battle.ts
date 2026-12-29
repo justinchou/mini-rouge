@@ -210,8 +210,9 @@ export function turn(s: GameState, moves: Move[]) {
     } else if (friend) {
       const mana = skill === 'tea'
       const amount = skill === 'prayer' ? (a.level >= 4 ? 60 : 42) + a.atk : ITEMS[skill].power
-      if (skill !== 'prayer') consume(s, skill)
       const n = Math.min(mana ? friend.maxMp - friend.mp : friend.maxHp - friend.hp, amount)
+      // 选招时先预留物品。轮到本人时，同伴可能已经治疗或防御回魔。
+      if (skill !== 'prayer' && n > 0) consume(s, skill)
       if (mana) {
         friend.mp += n
         ev.targetMp = n
@@ -221,7 +222,10 @@ export function turn(s: GameState, moves: Move[]) {
         ev.hp = n
       }
       ev.kind = skill === 'prayer' ? 'heal' : 'item'
-      ev.text = friend.name + (mana ? ' 魔力 +' : ' 生命 +') + n
+      ev.text =
+        ev.kind === 'item' && !n
+          ? friend.name + (mana ? ' 魔力' : ' 生命') + '已满，留住了' + ITEMS[skill].name
+          : friend.name + (mana ? ' 魔力 +' : ' 生命 +') + n
     } else if (b.id === 'dragon') {
       let part = target === 'lock' ? ('lock' as const) : ('rope' as const)
       if (b[part] === 0) part = part === 'lock' ? 'rope' : 'lock'
