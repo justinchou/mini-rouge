@@ -1,5 +1,6 @@
 import { Clay, Splat, TAU, type V } from './clay'
 import { Garden, ground, patch, path, pine, rim, boulder } from './land'
+import { part, motion, brass, iron, rimGold } from './workshop'
 
 const log = 0x683e30,
   oak = 0x995934,
@@ -29,6 +30,34 @@ export function lamp(g: Garden, x: number, z: number, h = 2.3, side = 1, quest =
     const glass = l.mesh(true),
       pool = light.mesh(true)
     g.scene.add(glass, pool)
+    const bloom = Array.from({ length: 6 }, (_, i) => {
+      const a = (i * TAU) / 6
+      const petal = part(g, 'Petal' + i, [wx + Math.sin(a) * 0.196, 1.052, z + Math.cos(a) * 0.196], (b) => {
+        b.bud(i % 2 ? 0xc27a37 : 0x8e5742, [0, 0.238, 0], [0.143, 0.326, 0.053])
+        b.bar(rimGold, [0, 0.054, 0.056], [0, 0.526, 0.022], 0.016)
+        b.bud(0x4c9690, [0, 0.306, 0.039], [0.052, 0.114, 0.036])
+      })
+      petal.rotation.order = 'YXZ'
+      petal.rotation.y = a
+      return petal
+    })
+    const unlock = motion(g, 0.71, (v) =>
+      bloom.forEach((m, i) => (m.rotation.x = Math.min(1, Math.max(0, v - i * 0.331)) * 1.116))
+    )
+    const seal = part(g, 'SunToken', [wx, 1.247, z + 0.161], (b) => {
+      b.cylinder(brass, [0, 0, 0], 0.211, 0.196, 0.072, 3, [1.571, 0, 0])
+      b.bud(iron, [0, -0.03, 0.056], [0.042, 0.043, 0.021])
+      for (let i = -2; i <= 2; i++)
+        b.bud(iron, [0.03 * i, 0.019 - 0.027 * Math.abs(i), 0.057], [0.012, 0.028, 0.012])
+    })
+    b.bar(log, [wx, 0.048, z], [wx, 1.097, z], 0.12, 0.06)
+    b.cylinder(brass, [wx, 1.053, z], 0.326, 0.145, 0.163, 8)
+    b.cylinder(iron, [wx, 1.152, z], 0.269, 0.313, 0.071, 8)
+    g.sync.push((s, before) => {
+      const solved = s.flags.seal || s.puzzle.seal === 3
+      unlock(solved ? 3 : s.puzzle.seal || 0, !!before)
+      seal.visible = !solved
+    })
     g.states.lamp = (s) => {
       halo.visible = pool.visible = s === 'done'
       glass.material.color.set(s === 'done' ? 0x9cffff : 0x493f62)
@@ -69,7 +98,8 @@ export function cottage(
   angle: number,
   s: number,
   palette = 0,
-  awning = false
+  awning = false,
+  door?: string
 ) {
   const b = g.land,
     l = g.lit
@@ -121,11 +151,63 @@ export function cottage(
       b.box(log, [dir * 2.76, 2.3, 0], [0.15, 3.92, 0.16])
     }
     b.box(log, [0, 1.03, 2.419], [1.28, 2.05, 0.22])
-    for (let i = -2; i <= 2; i++) b.box(i % 2 ? oak : 0x8c5131, [i * 0.211, 1.02, 2.556], [0.201, 1.9, 0.085])
-    b.ball(0xe19c3b, [0.34, 0.92, 2.64], [0.068, 0.068, 0.068])
-    for (const y of [0.31, 1.48]) {
-      b.box(0x45333a, [-0.381, y, 2.612], [0.425, 0.078, 0.04])
-      b.bud(0xe8bc67, [-0.213, y, 2.635], [0.029, 0.027, 0.023])
+    if (!door) {
+      for (let i = -2; i <= 2; i++)
+        b.box(i % 2 ? oak : 0x8c5131, [i * 0.211, 1.02, 2.556], [0.201, 1.9, 0.085])
+      b.ball(0xe19c3b, [0.34, 0.92, 2.64], [0.068, 0.068, 0.068])
+    } else {
+      const [hx, hz] = world(-0.527, 2.614)
+      const panel = part(g, door, [hx, 0, hz], (b) => {
+        for (let i = 0; i < 5; i++)
+          b.box(i % 2 ? oak : 0x8c5131, [i * 0.211 + 0.106, 1.02, 0], [0.208, 1.911, 0.106], undefined, 0.42)
+        for (const y of [0.356, 1.592]) {
+          b.box(iron, [0.234, y, 0.067], [0.532, 0.079, 0.044])
+          b.cylinder(brass, [-0.013, y, 0.064], 0.042, 0.042, 0.207)
+          for (const x of [0.12, 0.41]) b.bud(rimGold, [x, y, 0.103], [0.023, 0.022, 0.016])
+        }
+        b.box(iron, [0.882, 0.946, 0.071], [0.131, 0.297, 0.059])
+        b.cylinder(brass, [0.882, 0.97, 0.106], 0.079, 0.081, 0.176, 8, [1.571, 0, 0])
+      })
+      const latch = part(g, door + 'Latch', [0.882, 0.97, 0.187], (b) => {
+        b.bar(rimGold, [0, 0, 0], [-0.188, 0, 0], 0.034)
+        b.ball(brass, [-0.188, 0, 0], [0.036, 0.053, 0.052])
+      })
+      panel.add(latch)
+      panel.scale.setScalar(s)
+      const [cx, cz] = world(0, 2.552)
+      const crack = part(
+        g,
+        door + 'Light',
+        [cx, 1.02 * s, cz],
+        (b) => {
+          b.at([0, 0, 0], 0, s, () => {
+            b.box(0x904e32, [0, 0, 0], [1.031, 1.88, 0.016], undefined, 0.58)
+            b.box(0xdb8445, [0, -0.692, 0.011], [1.036, 0.496, 0.012])
+            for (let j = 0; j < 4; j++) b.box(0x9c542a, [0, -0.51 - j * 0.136, 0.017], [1.021, 0.014, 0.011])
+            b.box(0x5c3631, [0.084, -0.317, 0.019], [0.896, 0.164, 0.016])
+            b.box(0x603627, [0.149, 0.347, 0.016], [0.543, 0.726, 0.016])
+            for (const i of [-1, 1])
+              for (const j of [-1, 1])
+                b.box(0xffcd7d, [0.15 + i * 0.114, 0.36 + j * 0.152, 0.03], [0.173, 0.254, 0.012])
+          })
+        },
+        true
+      )
+      crack.rotation.y = angle
+      const [lx, lz] = world(0.316, 2.873)
+      const beam = g.glow([lx, 1.04 * s, lz], s * 3.432, 0.38)
+      const swing = motion(g, 0.41, (t) => {
+        const v = Math.max(0, (t - 0.21) / 0.79)
+        panel.rotation.y = angle - 1.37 * v
+        latch.rotation.z = Math.min(1, t * 4) * 0.551
+        crack.visible = beam.visible = v > 0.011
+        beam.scale.setScalar(s * 3.43 * v)
+      })
+      swing(0)
+      g.doors[door] = (opening) => {
+        swing(opening ? 0 : 1)
+        swing(opening ? 1 : 0, true)
+      }
     }
     b.box(0xa29684, [0, 0.095, 2.84], [1.74, 0.19, 0.67])
     roof(b)
@@ -328,15 +410,15 @@ export function village(g: Garden) {
     path(1.56, [-10, 4], [-5, 1], [1, 1], [8, -2]),
     path(1.32, [-9, -7], [-5, -4], [2, -4], [9, 5])
   ])
-  for (const [x, z, a, s, c] of [
-    [-7.7, -8, -0.04, 1.11, 0],
-    [7.6, -8.2, -0.13, 1.04, 1],
-    [-11.7, 0.43, 1, 0.9, 1],
-    [11.84, 2.5, -1.12, 0.92, 0],
-    [10.74, 13.92, -1.69, 0.96, 2],
-    [-10.74, 13.92, 1.69, 0.94, 0]
-  ]) {
-    cottage(g, x, z, a, s, c, z === -8)
+  for (const [x, z, a, s, c, id] of [
+    [-7.7, -8, -0.04, 1.11, 0, 'shopDoor'],
+    [7.6, -8.2, -0.13, 1.04, 1, 'elderDoor'],
+    [-11.7, 0.43, 1, 0.9, 1, 'chimeDoor'],
+    [11.84, 2.5, -1.12, 0.92, 0, 'bakerDoor'],
+    [10.74, 13.92, -1.69, 0.96, 2, 'innDoor'],
+    [-10.74, 13.92, 1.69, 0.94, 0, 'postDoor']
+  ] as const) {
+    cottage(g, x, z, a, s, c, z === -8, id)
     g.block(x, z, 3.43 * s, 3.1 * s)
   }
   gate(g, 0, -9.31)

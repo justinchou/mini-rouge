@@ -5,6 +5,7 @@ import type { RoomId } from '../../shared/rooms'
 import { Clay, TAU } from './clay'
 import { Garden, patch } from './land'
 import { lantern } from './village'
+import { part, envelope, motion, gear } from './workshop'
 
 const wood = 0x965233,
   beam = 0x543035,
@@ -52,6 +53,7 @@ function shell(g: Garden, room: RoomId) {
     [wall, rug] = palette[room]
   g.scene.background = new T.Color(0x151326)
   const sun = new T.DirectionalLight(0xffdeb3, 2.05)
+  sun.name = 'Key'
   sun.position.set(-3, 7, 4)
   const moon = new T.DirectionalLight(0x8ecfff, 1.06)
   moon.position.set(3, 4, -4)
@@ -84,22 +86,37 @@ function shell(g: Garden, room: RoomId) {
     b.box(beam, [d * 3.47, 0.15, 4.14], [4.65, 0.34, 0.23])
     b.box(edge, [d * 3.47, 0.34, 4.14], [4.7, 0.069, 0.27])
     const x = d * 3.89
-    b.box(beam, [x, 2.28, -4.06], [1.86, 1.93, 0.21])
-    l.box(0x456095, [x, 2.26, -3.94], [1.64, 1.68, 0.042])
-    if (d === 1) l.ball(0xffefb4, [x + 0.34, 2.73, -3.9], [0.213, 0.213, 0.019])
-    for (let i = 0; i < 21; i++)
-      l.bud(paper, [x + 1.54 * (g.rand() - 0.5), 1.58 + g.rand() * 1.43, -3.9], [0.018, 0.018, 0.02])
-    b.box(wood, [x, 2.24, -3.87], [1.69, 0.072, 0.16])
-    b.box(wood, [x, 2.26, -3.87], [0.072, 1.69, 0.16])
-    b.box(edge, [x, 1.29, -3.85], [1.99, 0.15, 0.44])
-    if (room === 'machine' || room === 'grain') {
-      for (const side of [-1, 1]) b.box(beam, [x + side * 0.42, 2.26, -3.84], [0.09, 1.84, 0.1])
-    } else
-      for (const side of [-1, 1]) {
-        b.box(rug, [x + side * 0.814, 2.73, -3.79], [0.41, 1.27, 0.17], [0, 0, -side * 0.24])
-        b.box(rug, [x + side * 0.85, 1.63, -3.79], [0.31, 0.98, 0.17], [0, 0, side * 0.22])
-        b.box(gold, [x + side * 0.95, 2.07, -3.76], [0.304, 0.107, 0.211])
-      }
+    const boarded =
+      (room === 'post' && d === -1) || (room === 'grain' && d === 1) || (room === 'machine' && d === 1)
+    if (boarded) {
+      for (let k = -2; k <= 2; k++)
+        b.box(k % 2 ? wood : beam, [x + 0.371 * k, 2.316, -4.004], [0.361, 1.904, 0.191])
+      for (const y of [1.58, 2.91]) b.box(edge, [x, y, -3.82], [2.094, 0.119, 0.248])
+      if (room === 'machine') gear(b, x, 2.29, -3.821, 0.538)
+      if (room === 'post')
+        for (let k = -1; k <= 1; k++) {
+          b.box(paper, [x + 0.436 * k, 2.276, -3.841], [0.414, 0.614, 0.055], [0, 0, k * 0.14])
+          b.bud(0x9d3935, [x + 0.436 * k, 2.47, -3.771], [0.072, 0.067, 0.046])
+        }
+      if (room === 'grain') herbBunch(g, x, 2.817, true)
+    } else {
+      b.box(beam, [x, 2.28, -4.06], [1.86, 1.93, 0.21])
+      l.box(0x456095, [x, 2.26, -3.94], [1.64, 1.68, 0.042])
+      if (d === 1) l.ball(0xffefb4, [x + 0.34, 2.73, -3.9], [0.213, 0.213, 0.019])
+      for (let i = 0; i < 21; i++)
+        l.bud(paper, [x + 1.54 * (g.rand() - 0.5), 1.58 + g.rand() * 1.43, -3.9], [0.018, 0.018, 0.02])
+      b.box(wood, [x, 2.24, -3.87], [1.69, 0.072, 0.16])
+      b.box(wood, [x, 2.26, -3.87], [0.072, 1.69, 0.16])
+      b.box(edge, [x, 1.29, -3.85], [1.99, 0.15, 0.44])
+      if (room === 'machine' || room === 'grain') {
+        for (const side of [-1, 1]) b.box(beam, [x + side * 0.42, 2.26, -3.84], [0.09, 1.84, 0.1])
+      } else
+        for (const side of [-1, 1]) {
+          b.box(rug, [x + side * 0.814, 2.73, -3.79], [0.41, 1.27, 0.17], [0, 0, -side * 0.24])
+          b.box(rug, [x + side * 0.85, 1.63, -3.79], [0.31, 0.98, 0.17], [0, 0, side * 0.22])
+          b.box(gold, [x + side * 0.95, 2.07, -3.76], [0.304, 0.107, 0.211])
+        }
+    }
     const lx = 4.96 * d
     lantern(b, l, [lx, 2.25, -0.48])
     b.bar(beam, [lx, 2.56, -0.48], [d * 5.68, 2.72, -0.48], 0.07)
@@ -111,13 +128,41 @@ function shell(g: Garden, room: RoomId) {
     const sx = d * 4.84,
       sz = 3
     if (room === 'grain' || room === 'machine') {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < (d === (room === 'grain' ? 1 : -1) ? 3 : 1); i++) {
         const x = sx - (i === 1 ? 1.09 : 0.549 * i) * d,
           z = sz - (i === 2 ? 1.13 : 0)
         b.box(wood, [x, 0.47, z], [1, 0.94, 1])
         for (const y of [0.09, 0.88]) b.box(edge, [x, y, z], [1.055, 0.141, 1.055])
         b.beam(edge, [x - 0.467, 0.98, z + 0.48], [x + 0.467, 0.98, z - 0.48], 0.121)
         g.block(x, z, 0.69)
+      }
+    } else if (d === (['post', 'baker', 'chime'].includes(room) ? -1 : 1)) {
+      g.block(sx, sz, 0.61)
+      g.shade.put(sx, sz, 1.094, 0.914)
+      if (room === 'post' || room === 'inn') {
+        b.cylinder(beam, [sx, 1.016, sz], 0.078, 0.112, 2.052)
+        b.cylinder(wood, [sx, 0.128, sz], 0.252, 0.403, 0.23)
+        b.bar(wood, [sx - 0.414, 1.73, sz], [sx + 0.346, 1.73, sz], 0.059)
+        b.cylinder(0x593437, [sx, 2.031, sz], 0.563, 0.594, 0.071, 14)
+        b.cylinder(0x86523a, [sx, 2.222, sz], 0.271, 0.393, 0.311, 14)
+        b.cylinder(rug, [sx, 2.124, sz], 0.37, 0.392, 0.101, 14)
+        b.box(rug, [sx + 0.209, 1.01, sz], [0.335, 1.44, 0.193], [0, 0, 0.17])
+        if (room === 'post') envelope(b, [sx - 0.642, 0.016, sz - 0.431], 1.06)
+      } else if (room === 'baker') {
+        for (let k = 0; k < 3; k++) {
+          b.bar(wood, [sx + k * 0.139, 0, sz], [sx + k * 0.139 - 0.171, 1.842, sz - 0.443], 0.052)
+          b.ball(edge, [sx + k * 0.139 - 0.171, 1.842, sz - 0.443], [0.146, 0.264, 0.061])
+        }
+        b.cylinder(wood, [sx, 0.41, sz], 0.411, 0.29, 0.806, 9)
+        b.ring(beam, [sx, 0.697, sz], 0.394, 0.046, [1.57, 0, 0])
+      } else {
+        b.box(wood, [sx, 0.316, sz], [1.144, 0.616, 0.754])
+        for (const y of [0.19, 0.506]) b.box(edge, [sx, y, sz], [1.193, 0.104, 0.807])
+        if (room === 'elder') books(g, sx - 0.4, sz, 0.623)
+        if (room === 'chime') gear(b, sx, 0.967, sz, 0.391)
+        if (room === 'shop')
+          for (let j = -1; j <= 1; j++)
+            b.ball(j % 2 ? 0x397258 : 0xab3434, [sx + j * 0.252, 0.817, sz], [0.144, 0.213, 0.14])
       }
     } else {
       b.cylinder(rug, [sx, 0.319, sz], 0.405, 0.257, 0.574, 9)
@@ -295,6 +340,15 @@ export function interior(g: Garden, room: RoomId) {
       mark('baker', -2.11, -0.45)
       table(g, -2.54, 0.32, 3.18, 0.87)
       b.cylinder(paper, [-3.28, 0.982, 0.32], 0.36, 0.302, 0.185)
+      for (let k = 0; k < 84; k++) {
+        const r = 0.113 + g.rand() * 0.693
+        const spill = k > 53
+        b.bud(
+          0xf5dcb4,
+          [-3.09 + r * Math.sin(k), spill ? 0.029 : 0.908, (spill ? 1.161 : 0.341) + r * Math.cos(k) * 0.478],
+          [0.038 + g.rand() * 0.084, 0.013, 0.036]
+        )
+      }
       b.bar(edge, [-2.74, 1.009, 0.23], [-1.56, 1.009, 0.31], 0.094)
       table(g, 3.13, -2.12, 2.96, 1.34)
       const loaves = new Clay()
@@ -309,6 +363,12 @@ export function interior(g: Garden, room: RoomId) {
           )
       }
       const bread = loaves.mesh()
+      for (const side of [-1, 1]) {
+        b.bud(0xd68a3f, [3.035 + side * 0.14, 0.973, -1.601], [0.129, 0.099, 0.273])
+        b.bud(paper, [3.035 + side * 0.05, 0.991, -1.591], [0.044, 0.069, 0.221])
+      }
+      for (let k = 0; k < 13; k++)
+        b.bud(0xfacc8e, [2.74 + g.rand() * 0.78, 0.902, -1.684 + g.rand() * 0.224], [0.021, 0.011, 0.016])
       g.scene.add(bread)
       sync = (s) => {
         bread.visible = !!s.flags.baker
@@ -319,6 +379,8 @@ export function interior(g: Garden, room: RoomId) {
     }
     case 'elder':
       place(-1.86, -1.75, 1.48, 1.04)
+      b.tri(paper, [-1.043, 1.017, -1.165], [-0.721, 1.03, -1.661], [-0.598, 1.265, -1.121])
+      b.tri(edge, [-1.043, 1.017, -1.165], [-0.598, 1.265, -1.121], [-0.671, 1.031, -1.151])
       mark('villageMap', -1.86, -1.45)
       table(g, 3.06, -1.58, 2.88, 1.32)
       books(g, 2.05, -1.84, 0.88)
@@ -347,6 +409,15 @@ export function interior(g: Garden, room: RoomId) {
       b.box(beam, [3.11, 1.22, -1.1], [0.65, 0.115, 0.061])
       b.box(gold, [3.11, 1.39, -1.48], [1.02, 0.068, 0.79])
       mark('letterTray', 3.11, -1.25)
+      const delivered = part(g, 'Delivered', [3.116, 1.279, -1.057], (b) => envelope(b, [0, 0, 0], 0.673))
+      delivered.rotation.x = 0.514
+      for (const [x, y, z] of [
+        [-2.467, 1.518, -1.037],
+        [3.11, 1.08, -1.105]
+      ]) {
+        b.ring(gold, [x, y, z], 0.087, 0.019)
+        b.bud(beam, [x, y, z], [0.042, 0.068, 0.025])
+      }
       table(g, -2.98, -1.31, 2.62, 1.21)
       mark('sampleBell', -2.98, -1.04)
       const bells = [0.75, 1.05].map((scale, i) => {
@@ -368,6 +439,7 @@ export function interior(g: Garden, room: RoomId) {
         time = 0
       sync = (s) => {
         running = !!s.flags.mailDelivered
+        delivered.visible = running
         if (s.panel?.point === 'sampleBell' && s.panel.cue) {
           cue = s.panel.cue === 'call' ? 0 : 1
           swing = time
@@ -393,13 +465,14 @@ export function interior(g: Garden, room: RoomId) {
       book(b, 3.47, 0.094, 0.884)
       mark('guestbook', 3.47, 0.12)
       for (const d of [-1, 1]) {
-        table(g, -1.3 + d * 1.98, -0.55, 0.816, 1.94, 0.446)
-        b.box(0x823742, [-1.3 + d * 1.98, 0.516, -0.55], [0.812, 0.167, 1.94])
+        const h = 0.446 + d * 0.126
+        table(g, -1.3 + d * 1.98, -0.55, 0.816, 1.94, h)
+        b.box(0x823742, [-1.3 + d * 1.98, h + 0.07, -0.55], [0.812, 0.167, 1.94])
         b.cylinder(paper, [3.44 + d * 0.33, 0.988, -1.71], 0.12, 0.089, 0.213)
       }
       barrel(g, -4.64, -2.93)
       break
-    case 'post':
+    case 'post': {
       place(-2.59, -2.96, 1.69, 0.98)
       b.box(beam, [0.646, 2.2, -3.96], [2.94, 1.62, 0.21])
       b.box(edge, [0.646, 2.2, -3.81], [2.68, 1.37, 0.131])
@@ -419,11 +492,14 @@ export function interior(g: Garden, room: RoomId) {
           [0.7, 0.049, 0.582],
           [0, i * 0.22, 0]
         )
-      b.box(paper, [2.71, 0.926, -1.71], [0.9, 0.094, 0.61])
-      b.cylinder(0xcb392b, [2.71, 1, -1.71], 0.127, 0.127, 0.068)
+      const letter = part(g, 'Misrouted', [2.71, 0.936, -1.71], (b) => envelope(b, [0, 0, 0], 1.187))
+      sync = (s) => {
+        letter.visible = !s.flags.mailbag
+      }
       b.ball(wood, [3.74, 1.34, -1.77], [0.408, 0.472, 0.39])
       b.bar(gold, [3.38, 1.49, -1.63], [4, 1.49, -1.61], 0.055)
       break
+    }
     case 'machine': {
       const wheel = place(-1.46, -2.38, 1.48, 0.79, 1.44)
       const pinion = furniture(g, 'machine', 0.272, -2.39, 1.44)
@@ -435,17 +511,30 @@ export function interior(g: Garden, room: RoomId) {
       for (const d of [-1, 1]) b.beam(wood, [-1.46 + d * 0.99, 0.04, -2.88], [-1.46, 1.625, -2.88], 0.216)
       b.box(gold, [-1.46, 2.91, -2.33], [0.304, 0.31, 0.102], [0, 0, 0.785])
       b.box(beam, [2.89, 1.51, -2.52], [1.23, 3, 0.48])
-      b.box(0x4797a1, [2.89, 0.96, -2.23], [0.87, 1.93, 0.142])
+      const level = part(g, 'ModelLevel', [2.89, 0.16, -2.23], (b) =>
+        b.box(0x59c8ce, [0, 0.2195, 0], [0.87, 0.439, 0.142])
+      )
+      const float = part(g, 'ModelFloat', [2.89, 0.16, -2.071], (b) =>
+        b.box(gold, [0, 0, 0], [0.586, 0.078, 0.068])
+      )
+      const gauge = motion(g, 0.413, (n) => {
+        level.scale.y = Math.max(0.01, n)
+        float.position.y = 0.16 + n * 0.439
+      })
       for (let i = 0; i <= 6; i++)
         l.box(i === 4 ? gold : paper, [2.89, 0.16 + i * 0.439, -2.14], [i === 4 ? 1.07 : 0.55, 0.053, 0.093])
       g.block(2.89, -2.52, 0.97, 0.61)
       mark('gauge', 2.89, -2.25)
       barrel(g, -4.62, -1.86)
       let angle = -Math.PI
+      let seen = false
       wheel.rotation.z = angle
       sync = (s) => {
-        const n = s.puzzle.gears ?? 4
+        const n = s.puzzle.gears ?? s.puzzle.wheel ?? 4
         angle = (-n * TAU) / 8
+        gauge(s.puzzle.sluice ?? (s.flags.sluice ? 4 : 0), seen)
+        if (!seen) wheel.rotation.z = angle
+        seen = true
       }
       let previous = 0
       g.ticks.push((t) => {
@@ -465,6 +554,9 @@ export function interior(g: Garden, room: RoomId) {
         b.box(edge, [x, 0.36, -3.874], [0.209, 0.74, 0.224])
       }
       mark('gnawed', 2.84, -1.72)
+      b.bud(beam, [2.723, 0.327, -1.659], [0.217, 0.11, 0.058])
+      for (let i = 0; i < 7; i++)
+        b.bud(paper, [2.54 + i * 0.056, 0.429 - Math.sin(i) * 0.026, -1.61], [0.022, 0.073, 0.016])
       for (const x of [-4.86, -3.91, -2.93]) {
         barrel(g, x, -3.36)
         barrel(g, x, -2.29)

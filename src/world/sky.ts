@@ -10,6 +10,9 @@ export function sky(scene: T.Scene, dawn: boolean, title: boolean) {
   key.position.set(-5, 8, 4)
   const edge = new T.DirectionalLight(dawn ? 0xffcb75 : 0x8fc7ff, 1.6)
   edge.position.set(3, 5, -7)
+  ambient.name = 'Sky'
+  key.name = 'Key'
+  edge.name = 'Rim'
   scene.add(ambient, key, edge)
 
   const horizon = new T.Mesh(
@@ -60,6 +63,7 @@ export function sky(scene: T.Scene, dawn: boolean, title: boolean) {
     })
   )
   // Shade only the pixels that weren't covered by opaque scenery.
+  horizon.name = 'Horizon'
   horizon.renderOrder = 5
   scene.add(horizon)
 
@@ -88,6 +92,7 @@ export function sky(scene: T.Scene, dawn: boolean, title: boolean) {
     }
   }
   const ridges = distant.mesh(true)
+  ridges.name = 'Mountains'
   ridges.material.fog = false
   scene.add(ridges)
 
@@ -113,6 +118,7 @@ export function sky(scene: T.Scene, dawn: boolean, title: boolean) {
       blending: T.AdditiveBlending
     })
   )
+  swarm.name = 'Motes'
   scene.add(swarm)
   return (t: number) => {
     for (let i = 0; i < speeds.length; i++) {

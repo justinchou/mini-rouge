@@ -1,6 +1,7 @@
 import { Clay, TAU } from './clay'
 import { Garden, ground, boulder, path, rim, river, patch } from './land'
 import { cottage, lamp, chest, fence } from './village'
+import { motion, spray, part, brass, rimGold, ink, iron } from './workshop'
 
 function crate(g: Garden, x: number, z: number, s: number) {
   const b = g.land
@@ -18,7 +19,7 @@ function crate(g: Garden, x: number, z: number, s: number) {
   g.shade.put(x, z, s * 1.2, s * 1.25)
 }
 
-function wheel(g: Garden, x: number, z: number) {
+export function wheel(g: Garden, x: number, z: number, distant = false) {
   const b = g.land,
     w = new Clay()
   const wood = 0x874f30,
@@ -41,32 +42,68 @@ function wheel(g: Garden, x: number, z: number) {
         0.157,
         0.174
       )
-      w.ball(0xf6b65a, [u * 1.878, v * 1.878, d * 0.832], [0.055, 0.055, 0.037])
+      w.bud(0xf6b65a, [u * 1.878, v * 1.878, d * 0.832], [0.055, 0.055, 0.037])
+      w.box(0x425453, [u * 2.19, v * 2.19, 0], [0.044, 0.122, 1.518], [0, 0, a])
     }
   }
   b.cylinder(0xd89949, [x, 1.96, z + 1.18], 0.256, 0.256, 0.285, 8, [1.57, 0, 0])
   const mesh = w.mesh()
+  mesh.name = 'Waterwheel'
   mesh.position.set(x, 1.96, z)
   g.scene.add(mesh)
-  const staff = new Clay()
-  staff.bar(0xd19a54, [0, 0.447, 0.925], [0, 1.71, 0.925], 0.034, 0.056)
-  staff.rock(0x92f0ff, [0, 1.87, 0.925], [0.17, 0.251, 0.17])
-  const wand = staff.mesh(true)
-  mesh.add(wand)
-  let speed = 0.87
-  g.states.wheel = (s) => {
-    wand.visible = s !== 'done'
+  const mist = spray(g, x, z + 1.34, 2.12)
+  if (distant) {
+    mist.position.y = 0.03
+    g.ticks.push((t) => (mesh.rotation.z = t * 0.43))
+    return
   }
-  let last = 0
-  g.ticks.push((t) => {
-    mesh.rotation.z = wand.visible ? mesh.rotation.z - Math.min(0.05, t - last) * speed : 0
-    last = t
+  const wand = part(g, 'Staff', [0, 0, 0], (b) => {
+    b.bar(0xd19a54, [0, 0.447, 0.925], [0, 1.71, 0.925], 0.034, 0.056)
+    b.ring(rimGold, [0, 1.836, 0.916], 0.26, 0.034)
+  })
+  const gem = part(
+    g,
+    'Thunder',
+    [0, 0, 0],
+    (b) => b.rock(0x83dfff, [0, 1.87, 0.925], [0.17, 0.251, 0.17]),
+    true
+  )
+  mesh.add(wand, gem)
+  const shield = part(g, 'Brace', [5.944, 0.312, -5.327], (b) => {
+    b.cylinder(0x33547a, [0, 0, 0], 0.629, 0.657, 0.128, 14, [1.571, 0, 0])
+    b.ring(brass, [0, 0, 0.05], 0.599, 0.049)
+    b.bud(rimGold, [0, 0, 0.103], [0.172, 0.182, 0.095])
+  })
+  shield.rotation.y = -0.41
+  let speed = 0.87
+  let manual = false,
+    rpm = speed,
+    angle = 0
+  g.sync.push((s, before) => {
+    const f = s.flags
+    const removed = !!(f.wheel || s.puzzle.wheel === 0)
+    gem.visible = !removed
+    shield.visible = s.party[0]?.id === 'mage' && !removed
+    wand.visible = !shield.visible && !removed
+    manual = !!f.sluice && !f.mage
+    speed = f.mage ? 0.435 : manual ? 0 : 0.87
+    angle = (-(s.puzzle.wheel ?? 4) * TAU) / 8
+    if (!before) {
+      rpm = speed
+      if (manual) mesh.rotation.z = angle
+    }
+  })
+  g.ticks.push((_, dt) => {
+    rpm += (speed - rpm) * (1 - Math.exp(-4 * dt))
+    const diff = angle - mesh.rotation.z
+    mesh.rotation.z += manual
+      ? Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-7 * dt))
+      : -dt * rpm
+    mist.scale.y = 0.012 + rpm * 1.286
+    mist.material.opacity = Math.min(1, rpm * 1.643)
   })
   g.block(x, z, 2.39, 1.42)
   for (let i = 0; i < 12; i++) boulder(g, x + g.rand() * 5.6 - 2.8, z + 1.59, 0.21 + g.rand() * 0.33, -0.24)
-  return (slow: boolean) => {
-    speed = slow ? 0.22 : 0.87
-  }
 }
 
 function sluice(g: Garden, x: number, z: number) {
@@ -83,13 +120,37 @@ function sluice(g: Garden, x: number, z: number) {
     slats.box(i % 2 === 0 ? 0xaf7342 : 0xa86438, [0, 0.3 * i - 0.073, 0], [2.349, 0.283, 0.221])
   for (const d of [-1, 1]) slats.box(0x674f3b, [d * 0.71, 0.721, 0.137], [0.121, 1.93, 0.15])
   const gate = slats.mesh()
+  gate.name = 'Sluice'
   gate.position.set(x, 0, z)
   g.scene.add(gate)
-  b.ring(0xc87937, [x, 1.36, z + 0.48], 0.456, 0.067)
-  for (let i = 0; i < 4; i++) b.box(0xb67032, [x, 1.36, z + 0.48], [0.067, 1.17, 0.069], [0, 0, i * 0.785])
+  const handle = part(g, 'SluiceHandle', [x, 1.36, z + 0.48], (b) => {
+    b.ring(0xc87937, [0, 0, 0], 0.456, 0.067)
+    for (let i = 0; i < 4; i++) b.box(0xb67032, [0, 0, 0], [0.067, 1.17, 0.069], [0, 0, i * 0.785])
+    b.bar(ink, [0, 0.461, 0], [0, 0.461, 0.284], 0.058)
+    b.bud(rimGold, [0, 0.461, 0.29], [0.075, 0.075, 0.075])
+  })
+  b.box(iron, [x - 1.118, 1.221, z + 0.334], [0.429, 2.414, 0.136])
+  for (let i = 0; i <= 6; i++)
+    b.box(
+      i === 4 ? brass : 0xbbcfd7,
+      [x - 1.118, 0.21 + i * 0.327, z + 0.424],
+      [i === 4 ? 0.527 : 0.262, 0.045, 0.043]
+    )
+  const float = part(
+    g,
+    'WaterGauge',
+    [x - 1.118, 0.193, z + 0.481],
+    (b) => b.box(0x66fbff, [0, 0, 0], [0.354, 0.086, 0.061]),
+    true
+  )
+  const move = motion(g, 0.554, (v) => {
+    handle.rotation.z = v * 1.393
+    gate.position.y = v * 0.197
+    float.position.y = 0.21 + v * 0.327
+  })
+  g.sync.push((s, before) => move(s.puzzle.sluice ?? (s.flags.sluice ? 4 : 0), !!before))
   b.cylinder(0xf2b95f, [x, 1.36, z + 0.48], 0.14, 0.14, 0.19, 8, [1.57, 0, 0])
   g.block(x, z, 1.68, 0.63)
-  return gate
 }
 
 export function mill(g: Garden) {
@@ -110,8 +171,8 @@ export function mill(g: Garden) {
     [-21, 22, -22, -10.6]
   )
   river(g, 0, -8.2, 42, 4.94)
-  cottage(g, -5.47, -16.85, 0.12, 1.14, 0)
-  cottage(g, 6.07, -16.55, -0.17, 1.02, 2)
+  cottage(g, -5.47, -16.85, 0.12, 1.14, 0, false, 'machineDoor')
+  cottage(g, 6.07, -16.55, -0.17, 1.02, 2, false, 'grainDoor')
   lamp(g, -2.87, -13.32, 2.36, 1)
   lamp(g, 3.4, -13.31, 2.36, -1)
   for (let i = 0; i < 49; i++) {
@@ -124,12 +185,8 @@ export function mill(g: Garden) {
     }
     boulder(g, x, -10.5, 0.8 + g.rand() * 0.5, -0.29)
   }
-  const slowWheel = wheel(g, -4.66, -7.38)
-  const gate = sluice(g, 5.09, -5.78)
-  g.states.sluice = (s) => {
-    slowWheel(s === 'done')
-    gate.position.y = s === 'done' ? 0.79 : 0
-  }
+  wheel(g, -4.66, -7.38)
+  sluice(g, 5.09, -5.78)
   for (const d of [-1, 1]) {
     g.land.box(0xab774a, [-0.84 + d * 1.15, -0.09, -8.25], [0.146, 0.27, 5.62])
     fence(g, -0.84 + d * 1.15, -5.75, -0.84 + d * 1.15, -10.72, 4)

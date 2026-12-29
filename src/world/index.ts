@@ -1,27 +1,35 @@
 import * as T from 'three'
 import type { GameState, MapId, Pos } from '../../shared/game'
+import { isLand, landPoints, type LandId } from '../../shared/lands'
 import type { RoomId } from '../../shared/rooms'
 import { interior } from './interior'
-import { Garden, type Coord, type State } from './land'
+import { Garden, shot, type Coord, type State, type Landscape, type Terrain, type Shot } from './land'
 import { sky } from './sky'
 import { title, village } from './village'
 import { forest } from './forest'
 import { mill } from './mill'
 import { church, tower, arena } from './halls'
+import { ridge } from './lands/ridge'
+import { harbor } from './lands/harbor'
+import { grove } from './lands/grove'
+import { salt } from './lands/salt'
+import { breakfast } from './breakfast'
 
 export { createEnemy } from './creatures'
-export type World = {
+type FirstMap = Exclude<MapId, LandId>
+const landscapes: Partial<Record<LandId, Landscape>> = { ridge, harbor, grove, salt }
+
+export type World = Terrain & {
   scene: T.Scene
-  spawn: Pos
   points: (Pos & { id: string })[]
   arrivals: Partial<Record<MapId, Pos>>
-  entries: Record<string, Pos>
-  titleCamera?: { position: T.Vector3; target: T.Vector3; fov: number }
-  canWalk(x: number, z: number): boolean
+  titleCamera?: Shot
   update(dt: number, elapsed: number): void
   dispose(): void
   setPointState(id: string, state: State): void
   syncRoom?(s: GameState): void
+  openDoor?(id: string): void
+  closeDoor?(id: string): void
 }
 
 // 门牌、站位和离开房间时的落脚点共用同一组坐标。
@@ -37,7 +45,7 @@ const millDoors: Record<string, Coord> = { machineDoor: [-4.94, -12.55], grainDo
 const doorEntries = (doors: Record<string, Coord>): Record<string, Pos> =>
   Object.fromEntries(Object.entries(doors).map(([id, [x, z]]) => [id, { x, z }]))
 
-const locations: Record<MapId, Record<string, Coord>> = {
+const locations: Record<FirstMap, Record<string, Coord>> = {
   village: {
     ...villageDoors,
     elder: [-1.35, 0.18],
@@ -94,8 +102,13 @@ const locations: Record<MapId, Record<string, Coord>> = {
     sentinel: [-1.24, -2.13]
   }
 }
-const entrances: Record<MapId, Record<string, Pos>> = {
-  village: { forestExit: { x: 0.24, z: -8.09 }, ...doorEntries(villageDoors) },
+const entrances: Record<FirstMap, Record<string, Pos>> = {
+  village: {
+    forestExit: { x: 0.24, z: -8.09 },
+    ...doorEntries(villageDoors),
+    ridgeBreakfast: { x: 4.14, z: 5.23 },
+    ridgeGate: { x: 3.94, z: -6.06 }
+  },
   forest: {
     toVillage: { x: 0, z: 12.01 },
     toMill: { x: -7.84, z: -9.15 },
@@ -107,48 +120,132 @@ const entrances: Record<MapId, Record<string, Pos>> = {
   tower: { towerBack: { x: 0, z: 8.46 } }
 }
 
+const exhibits: Record<string, Shot> = {
+  seal: shot([4.66, 2.573, 8.473], [2.386, 1.285, 5.689]),
+  sluice: shot([3.811, 2.49, -1.174], [5.09, 1.17, -5.831], 44),
+  wheel: shot([-3.81, 3.416, -0.777], [-4.66, 1.393, -7.44], 45),
+  organ: shot([0.534, 2.667, -5.421], [0, 1.146, -9.101], 46),
+  star: shot([-7.421, 2.841, 5.534], [-9, 1.244, 2], 42),
+  echo: shot([8.044, 2.841, 0.77], [9, 1.241, -3.28], 43),
+  bridge: shot([3.82, 4.112, 5.486], [0, 1.03, -2.097], 48),
+  net: shot([-4.873, 2.732, 10.435], [-6.811, 0.882, 6.21], 45),
+  tracks: shot([-3.484, 3.923, 6.093], [-3.746, -0.329, 3.44]),
+  hymn: shot([-6.517, 2.856, 0.668], [-7.735, 1.138, -1.472]),
+  score: shot([-6.517, 2.856, 0.668], [-7.735, 1.138, -1.472])
+}
+
+function firstCamera(s: GameState, hero?: Pos) {
+  const p = s.panel
+  if (p) {
+    if (p.point === 'bridge' && p.step >= 4) return shot([0, 5.461, 1.981], [0, 1.376, -13], 54)
+    return exhibits[p.point]
+  }
+  if (
+    s.map === 'forest' &&
+    hero &&
+    s.flags.bridge &&
+    Math.abs(hero.x) < 3.821 &&
+    hero.z < -3.952 &&
+    hero.z > -8.652
+  ) {
+    const d = Math.min(
+      1,
+      (-3.952 - hero.z) * 0.75,
+      (hero.z + 8.652) * 0.81,
+      (3.821 - Math.abs(hero.x)) * 0.62
+    )
+    return shot(
+      [hero.x, 10.8 - d * 5.443, hero.z + 10.1 - d * 2.077],
+      [hero.x * (1 - d * 0.62), 1.319 * d, hero.z - 7.198 * d],
+      42 + 12 * d
+    )
+  }
+}
+
 export function createWorld(
   map: MapId,
   mode: 'explore' | 'battle' | 'title' | 'ending',
-  room?: RoomId
+  room?: RoomId,
+  initial?: GameState
 ): World {
   const g = new Garden()
   const menu = mode === 'title' || mode === 'ending'
   const inside = room && mode === 'explore' ? interior(g, room) : undefined
-  if (!inside) g.ticks.push(sky(g.scene, mode === 'ending', menu))
-  const entries = inside ? {} : entrances[map]
-  const spawn: Pos = inside
-    ? inside.spawn
-    : menu
-      ? { x: 1.79, z: 0.72 }
-      : map === 'village'
-        ? { x: 0, z: 4.74 }
-        : Object.values(entries)[0]
-  const arrivals: Partial<Record<MapId, Pos>> = inside
-    ? {}
-    : map === 'forest'
-      ? { village: entries.toVillage, mill: entries.toMill, church: entries.toChurch, tower: entries.toTower }
-      : { forest: Object.values(entries)[0] }
-  let canWalk = (x: number, z: number) =>
-    Math.abs(x) <= (z > 9.08 ? 7.26 : 10.8) && z >= -11.1 && z <= 15.67 && g.free(x, z)
-  const points = inside ? inside.points : Object.entries(locations[map]).map(([id, [x, z]]) => ({ id, x, z }))
-  if (inside) canWalk = inside.canWalk
-  else if (menu) title(g)
-  else if (mode === 'battle') arena(g, map)
-  else if (map === 'village') village(g)
-  else canWalk = { forest, mill, church, tower }[map](g)
+  const dawn = mode === 'ending' || !!initial?.flags.dawn || !!initial?.flags.summitVillage
+  if (!inside) g.ticks.push(sky(g.scene, dawn, menu))
+  let terrain: Terrain
+  const points: World['points'] = inside ? inside.points : menu ? [] : landPoints(map)
+  if (inside) {
+    terrain = { spawn: inside.spawn, entries: {}, canWalk: inside.canWalk, surface: () => 'wood' }
+  } else if (menu) {
+    title(g)
+    terrain = { spawn: { x: 1.79, z: 0.72 }, entries: {}, canWalk: () => false }
+  } else if (isLand(map)) {
+    const build = landscapes[map]
+    if (!build) throw new Error('尚未登记场景 ' + map)
+    terrain = build(g, mode, initial)
+  } else {
+    for (const [id, [x, z]] of Object.entries(locations[map])) points.push({ id, x, z })
+    const entries = entrances[map]
+    const first = Object.values(entries)[0]
+    const spawn = map === 'village' ? { x: 0, z: 4.74 } : first
+    const arrivals =
+      map === 'forest'
+        ? {
+            village: entries.toVillage,
+            mill: entries.toMill,
+            church: entries.toChurch,
+            tower: entries.toTower
+          }
+        : map === 'village'
+          ? { forest: first, ridge: entries.ridgeGate }
+          : { forest: first }
+    let canWalk = (x: number, z: number) =>
+      Math.abs(x) <= (z > 9.08 ? 7.26 : 10.8) && z >= -11.1 && z <= 15.67 && g.free(x, z)
+    let cameraShot: Terrain['cameraShot']
+    if (mode === 'battle') arena(g, map)
+    else if (map === 'village') {
+      village(g)
+      if (dawn) cameraShot = breakfast(g)
+    } else canWalk = { forest, mill, church, tower }[map](g)
+    terrain = {
+      spawn,
+      entries,
+      arrivals,
+      canWalk,
+      cameraShot: mode === 'explore' ? (s, hero) => cameraShot?.(s, hero) ?? firstCamera(s, hero) : undefined,
+      surface: ({ x, z }) => {
+        if (map === 'church' || map === 'tower') return 'stone'
+        if ((map === 'forest' && z <= 0 && z >= -5) || (map === 'mill' && z <= -5.6 && z >= -10.8))
+          return 'wood'
+        if (map === 'village' && Math.abs(Math.hypot(x, z) - 2.6) < 0.35) return 'stone'
+        return g.groundAt(x, z)
+      }
+    }
+  }
   g.finish()
-  return {
+  const world: World = {
+    ...terrain,
     scene: g.scene,
-    spawn,
     points,
-    entries,
-    arrivals,
-    canWalk,
+    arrivals: terrain.arrivals ?? {},
     syncRoom: inside?.sync,
-    titleCamera: { position: new T.Vector3(0, 3.02, 8.45), target: new T.Vector3(0.14, 2.26, -5), fov: 39 },
+    titleCamera: shot([0, 3.02, 8.45], [0.14, 2.26, -5], 39),
+    openDoor(id) {
+      g.doors[id]?.(true)
+    },
+    closeDoor(id) {
+      g.doors[id]?.(false)
+    },
+    syncState(s, before, action) {
+      for (const [id, set] of Object.entries(g.states)) {
+        if (s.flags[id] || !before || before.flags[id]) set(s.flags[id] ? 'done' : 'inactive')
+      }
+      for (const sync of g.sync) sync(s, before, action)
+      terrain.syncState?.(s, before, action)
+    },
     update(dt, t) {
-      for (const tick of g.ticks) tick(t)
+      for (const tick of g.ticks) tick(t, dt)
     },
     setPointState(id, state) {
       g.states[id]?.(state)
@@ -164,4 +261,9 @@ export function createWorld(
       g.scene.clear()
     }
   }
+  if (initial) {
+    inside?.sync(initial)
+    world.syncState?.(initial)
+  }
+  return world
 }

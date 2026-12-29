@@ -1,6 +1,9 @@
 import { Clay, TAU } from './clay'
 import { Garden, ground, path, patch, pine, boulder } from './land'
 import { chest, lantern, lamp, cottage } from './village'
+import { part, brass, rimGold, ink, iron, cable, gear } from './workshop'
+import { wheel } from './mill'
+import * as T from 'three'
 
 const copper = 0xbf8040,
   sun = 0xfbc476,
@@ -55,6 +58,16 @@ function columns(g: Garden, x: number, z: number, step: number, n: number, churc
       b.box(block, [r, h + 0.47 + r, 0], [step, 0.18, 1.14])
       b.box(slate, [r, 0.46, 0], [step, 0.92, 0.874])
       b.box(block, [r, 0.968, 0], [step, 0.167, 1.02])
+      for (let j = 0; j < 4; j++) {
+        const dx = ((j + 0.5) * step) / 4
+        b.box(j % 2 ? block : slate, [dx, 0.473, 0.461], [step * 0.247, 0.687, 0.081], undefined, 0.392)
+        b.box(copper, [dx, 0.811, 0.509], [step * 0.223, 0.051, 0.038])
+      }
+      for (const d of [-1, 1]) {
+        b.bar(copper, [d * 0.282, 0.923, 0.264], [d * 0.281, 3.188, 0.263], 0.058)
+        b.box(0x633f45, [d * 0.231, 1.34, 0.451], [0.214, 0.643, 0.082])
+        b.bud(copper, [d * 0.231, 1.36, 0.496], [0.082, 0.242, 0.056])
+      }
       if (church) {
         b.box(0x243054, [r, h * 0.71, -0.363], [step, h + 2.5, 0.27])
         b.cylinder(0x374668, [r, h, -0.357], r, r, 0.35, 24, [1.57, 0, 0])
@@ -138,6 +151,14 @@ function floor(g: Garden, r: number, carpet: boolean) {
     for (let d of [-1, 1])
       for (const k of [1.31, 1.388]) b.box(0xeab06c, [d * k, 0.012, 0], [0.035, 0.002, r * 2])
   }
+  for (let i = 0; i < 104; i++) {
+    const x = Math.floor((g.rand() - 0.5) * r * 1.84)
+    const z = Math.floor((g.rand() - 0.5) * r * 1.84)
+    if (!carpet || Math.abs(x) > 2) {
+      b.tri(0x514c64, [x, 0.001, z], [x + 0.054, 0.001, z], [x, 0.001, z + 0.117])
+      b.tri(0xa09bae, [x + 0.033, 0.002, z], [x + 0.277, 0.002, z], [x + 0.131, 0.002, z + 0.011])
+    }
+  }
 }
 
 function stairs(g: Garden, r: number) {
@@ -203,6 +224,60 @@ export function church(g: Garden) {
     light.visible = keys.visible = s === 'done'
   }
   g.states.organ('inactive')
+  const bellows = part(g, 'Bellows', [0, 1.097, -9.193], (b) => {
+    for (let k = 0; k < 8; k++)
+      b.box(k % 2 ? ink : 0xa85938, [0, 0.054 * k, 0], [2.774, 0.059, k % 2 ? 0.376 : 0.303])
+  })
+  const wind = part(g, 'Valve', [0, 1.073, -8.31], (b) => b.box(rimGold, [0, 0, 0], [0.171, 0.061, 0.57]))
+  let pulse = 1
+  g.sync.push((s, before, action) => {
+    if (before?.panel?.point === 'organ' && action?.type === 'choose') {
+      pulse = 0
+      wind.position.x = (Number(action.id) - 1) * 0.768
+    }
+  })
+  g.ticks.push((_, dt) => {
+    pulse = Math.min(1, pulse + dt * 1.922)
+    bellows.scale.y = 1 - 0.521 * Math.sin(pulse * Math.PI)
+    wind.visible = pulse < 1
+    wind.position.y = 1.074 - 0.069 * Math.sin(pulse * Math.PI)
+  })
+  for (let j = 0; j < 3; j++) {
+    const x = (j - 1) * 0.768
+    b.cylinder(iron, [x, 1.841, -9.035], 0.331, 0.308, 0.165, 12, [1.571, 0, 0])
+    b.ring(brass, [x, 1.841, -8.941], 0.312, 0.029)
+    if (j === 0)
+      for (let k = 0; k < 4; k++) {
+        const t = k * pi * 0.5
+        b.bud(
+          rimGold,
+          [x + 0.12 * Math.sin(t), 1.841 + 0.12 * Math.cos(t), -8.896],
+          [0.057, 0.152, 0.037],
+          [0, 0, -t]
+        )
+      }
+    if (j === 1 || j === 2) {
+      b.cylinder(rimGold, [x, 1.84, -8.906], 0.2, 0.195, 0.047, 18, [1.571, 0, 0])
+      if (j === 1) b.cylinder(iron, [x + 0.084, 1.879, -8.855], 0.168, 0.168, 0.047, 18, [1.571, 0, 0])
+      else
+        for (let k = 0; k < 8; k++)
+          b.bud(
+            brass,
+            [x + 0.246 * Math.cos(k * 0.785), 1.841 + 0.246 * Math.sin(k * 0.785), -8.888],
+            [0.036, 0.036, 0.039]
+          )
+    }
+  }
+  const sunNote = part(g, 'RestNote', [-7.421, 1.523, -1.456], (b) => {
+    for (let i = -2; i <= 2; i++) {
+      if (i !== 1) b.bud(ink, [i * 0.084, 0, 0], [0.039, 0.021, 0.027])
+      else b.ring(brass, [0.084, 0, 0], 0.032, 0.012, [1.571, 0, 0])
+    }
+  })
+  sunNote.rotation.x = 0.31
+  g.sync.push((s) => {
+    sunNote.visible = !!s.journey?.story
+  })
   for (const d of [-1, 1]) candle(g, d * 2.14, -8.72, 1.612)
   b.cylinder(wood, [-7.73, 0.67, -1.44], 0.077, 0.186, 1.322, 8)
   b.box(wood, [-7.73, 1.27, -1.44], [1.53, 0.19, 1.013], [0.34, 0, 0])
@@ -292,9 +367,32 @@ export function tower(g: Garden) {
       gem.material.color.set(s === 'done' ? 0xffffff : 0x6c74bc)
     }
     g.states[id]('inactive')
+    if (star) {
+      const pools = lights.map((_, i) => {
+        const pool = new T.PointLight([0xffad36, 0xdacfff, 0x53cbff][i], 0, 3.183)
+        pool.position.set(x + 0.643 * (i - 1), 1.341, z + 0.631)
+        g.scene.add(pool)
+        return pool
+      })
+      g.sync.push((s) => {
+        const n = s.flags.star ? 3 : s.puzzle.star || 0
+        pools.forEach((lamp, i) => {
+          lamp.intensity = i < n ? 2.11 : 0
+          lights[i].visible = i < n
+        })
+      })
+    }
     g.block(x, z, 1.08)
   }
   chest(g, 'tChest', -9.75, -9.92)
+  const straps = part(g, 'DroppedRestraints', [0.044, 0.061, -9.211], (b) => {
+    b.ring(0x953325, [0, 0, 0], 0.554, 0.036, [1.571, 0, 0])
+    b.ring(brass, [0.654, 0, 0.391], 0.174, 0.043, [1.571, 0, 0])
+    b.box(iron, [0.843, 0, 0.376], [0.192, 0.079, 0.138])
+  })
+  g.sync.push((s) => {
+    straps.visible = !!s.flags.dawn
+  })
   return (x: number, z: number) => Math.abs(x) <= 11.73 && Math.abs(z) < 11.97 && g.free(x, z)
 }
 
@@ -303,6 +401,23 @@ export function arena(g: Garden, map: string) {
     floor(g, 12, false)
     mosaic(g, 0, 0, 2.25)
     const chapel = map === 'church'
+    const light = new T.PointLight(chapel ? 0xffbd7f : 0xff9a47, 4.34, 6)
+    light.position.set(-0.432, 2.672, 2.395)
+    g.scene.add(light)
+    if (!chapel) {
+      for (const d of [-1, 1]) {
+        gear(g.land, 5.92 * d, 1.74, -5.154, 0.662)
+        cable(g.land, [d * 5.844, 2.231, -5.261], [d * 3.147, 5.362, -5.641], 0.041, 0.287)
+        for (let j = 0; j < 4; j++) {
+          g.land.box(
+            j % 2 ? 0x852d34 : 0x9c3938,
+            [d * (3.152 + j * 0.231), 3.514, -5.471 + (j % 2) * 0.04],
+            [0.23, 2.138, 0.069]
+          )
+          g.land.box(brass, [d * (3.152 + j * 0.231), 2.578, -5.381], [0.239, 0.086, 0.056])
+        }
+      }
+    }
     columns(g, -10, -5.7, 4, 5, chapel)
     if (chapel) for (let i = -2; i < 3; i++) rose(g, 4 * i, -5.61, 1.25, 3.341)
     for (const d of [-1, 1]) {
@@ -312,6 +427,7 @@ export function arena(g: Garden, map: string) {
   } else {
     ground(g, [path(5.15, [-2, 0], [2, 0.001])], 'grass', [-16, 16, -15, 14])
     if (map === 'mill' || map === 'village') cottage(g, -4.49, -9.29, 0.33, 1.24, 0)
+    if (map === 'mill') wheel(g, 3.61, -6.98, true)
     for (const d of [-1, 1]) {
       lamp(g, d * 5, -3.721, 2.62, -d)
       for (let i = 0; i < 12; i++) {

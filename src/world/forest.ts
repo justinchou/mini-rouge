@@ -1,6 +1,8 @@
 import { Clay, TAU } from './clay'
 import { Garden, ground, path, patch, boulder, pine, rim, river } from './land'
 import { cottage, chest, lamp, gate, fence, towerSpire } from './village'
+import { wheel } from './mill'
+import { gear, brass, ink, oak, part, motion, cable, rimGold } from './workshop'
 
 export function sign(g: Garden, x: number, z: number) {
   const b = g.land
@@ -29,7 +31,9 @@ function drawbridge(g: Garden) {
     const color = g.pick([0xbc7f48, 0xb08252, 0x936343])
     bridge.box(color, [0, -0.067, -0.219 - i * 0.438], [3.03, 0.14, 0.415], [0, 0.01 * (g.rand() - 0.5), 0])
     for (const d of [-1, 1]) {
+      bridge.box(0x634035, [d * 1.409, 0.005, -0.218 - i * 0.438], [0.214, 0.013, 0.399])
       bridge.box(0x48332e, [d * 1.24, 0.009, -0.207 - i * 0.438], [0.085, 0.016, 0.081])
+      bridge.bud(brass, [d * 1.24, 0.026, -0.208 - i * 0.438], [0.031, 0.016, 0.029])
     }
   }
   for (const d of [-1, 1]) {
@@ -40,23 +44,78 @@ function drawbridge(g: Garden) {
       bridge.bar(post, [a, -0.45, z], [a, 1.092, z], 0.125, 0.125, 8)
       bridge.bar(twine, [a, 0.762, z], [a, 0.91, z], 0.143, 0.143)
       if (i === 4) continue
-      bridge.bar(twine, [a, 0.836, z], [a, 0.686, z - 0.65], 0.035)
-      bridge.bar(twine, [a, 0.686, z - 0.65], [a, 0.836, z - 1.318], 0.035)
+      cable(bridge, [a, 0.836, z], [a, 0.836, z - 1.318], 0.042, 0.148, 9)
     }
   }
   const planks = bridge.mesh()
+  planks.name = 'Drawbridge'
   planks.position.set(0, 0, 0.1)
   planks.rotation.x = 1.25
   g.scene.add(planks)
-  let down = false
-  g.states.bridge = (state) => {
-    down = state === 'done'
+  const hoist = part(g, 'Chain', [-1.51, 0.77, 0.604], (b) => gear(b, 0, 0, 0, 0.588))
+  g.land.bar(ink, [-1.489, 0.013, 0.426], [-1.489, 1.99, 0.426], 0.126)
+  const loop = part(g, 'Release', [-1.469, 1.815, 0.592], (b) => {
+    b.ring(brass, [0, 0, 0], 0.228, 0.041)
+    b.bar(ink, [0, -0.231, 0], [0, -0.656, 0], 0.036)
+  })
+  const dart = part(g, 'RedFletching', [-1.469, 1.815, 0.592], (b) => {
+    b.bar(oak, [0, 0, -0.313], [0, 0, 0.726], 0.021)
+    b.bar(rimGold, [0, 0, -0.149], [0, 0, -0.369], 0.083, 0)
+    b.bud(0xee3232, [0.068, 0.048, 0.739], [0.091, 0.073, 0.276], [0, 0.461, 0])
+  })
+  const bird = part(g, 'Dove', [0, 1, -6], (b) => {
+    b.ball(0xffeee0, [0, 0, 0], [0.135, 0.114, 0.253])
+    b.ball(0xfff8d6, [0, 0.083, 0.19], [0.095, 0.088, 0.099])
+    b.bud(0xd87732, [0, 0.07, 0.326], [0.042, 0.037, 0.087])
+    for (const d of [-1, 1]) {
+      b.ball(ink, [d * 0.062, 0.109, 0.251], [0.017, 0.019, 0.018])
+      b.cylinder(oak, [d * 0.077, -0.129, 0], 0.042, 0.042, 0.231, 8, [1.571, 0, 0])
+    }
+  })
+  bird.visible = false
+  dart.visible = false
+  const wings = [-1, 1].map((d) => {
+    const wing = part(g, 'DoveWing', [d * 0.084, 0.063, 0], (b) => {
+      for (let i = 0; i < 6; i++)
+        b.bud(
+          0xfff9de,
+          [d * (0.201 - i * 0.011), 0, 0.123 - i * 0.051],
+          [0.235, 0.041, 0.064],
+          [0, d * i * 0.119, 0]
+        )
+    })
+    bird.add(wing)
+    return wing
+  })
+  let down = false,
+    midScene = false,
+    flight = 2.4
+  const release = motion(g, 1.32, (t) => {
+    const descent = Math.max(0, Math.min(1, (t - 0.139) * 1.38))
+    const bounce = t > 0.864 && t < 1 ? 0.056 * Math.sin((t - 0.864) * 23) : 0
+    planks.rotation.x = 1.25 * (1 - descent * descent) + bounce
+    hoist.rotation.z = descent * 6.74
+    loop.rotation.x = Math.min(1, t * 3.66) * -1.32
+    dart.visible = t > 0 && t < 0.4
+    dart.position.z = 0.44 + Math.max(0, 1 - 7 * t) * 3.84
+  })
+  const set = (want: boolean, animate: boolean) => {
+    if (!down && want && animate) flight = 0
+    if (!animate) flight = 2.4
+    down = want
+    release(Number(want), animate)
   }
-  let last: number | undefined
-  g.ticks.push((t) => {
-    planks.rotation.x =
-      down && last !== undefined ? Math.max(0, planks.rotation.x - 2.25 * (t - last)) : down ? 0 : 1.25
-    last = t
+  g.sync.push((s, before) => {
+    midScene = s.panel?.point === 'bridge' && s.panel.step >= 1
+    set(midScene || !!s.flags.bridge, !!before)
+  })
+  g.states.bridge = (state) => set(midScene || state === 'done', true)
+  g.ticks.push((_, dt) => {
+    flight += dt
+    const f = flight - 1.01
+    bird.visible = f > 0 && f < 1.38
+    bird.position.set(f * 3 - 1, 1.24 + f * 4, -6 + f * 4.1)
+    wings.forEach((wing, i) => (wing.rotation.z = (i ? 1 : -1) * Math.sin(f * 23)))
   })
   return () => down
 }
@@ -76,7 +135,17 @@ function churchExterior(g: Garden, x: number, z: number) {
     b.cylinder(0x64473a, [0, 2, 3.606], 0.627, 0.627, 0.2, 18, [1.571, 0, 0])
     b.ring(0x97805f, [0, 4.16, 3.62], 0.659, 0.084)
     g.lit.cylinder(0xffc466, [x, 4.16, z + 3.62], 0.641, 0.641, 0.05, 24, [1.571, 0, 0])
-    for (let i = 0; i < 6; i++) b.box(0x79594b, [0, 4.16, 3.681], [0.044, 1.23, 0.043], [0, 0, i * 0.5236])
+    for (let i = 0; i < 12; i++) {
+      const angle = (i * TAU) / 12
+      if (i < 6) b.box(0x79594b, [0, 4.16, 3.681], [0.044, 1.23, 0.043], [0, 0, angle])
+      g.lit.bud(
+        i % 2 ? 0x9556cd : 0xf48453,
+        [x + 0.419 * Math.sin(angle + 0.2618), 4.16 + 0.419 * Math.cos(angle + 0.2618), z + 3.685],
+        [0.083, 0.14, 0.026],
+        [0, 0, -angle - 0.2618]
+      )
+    }
+    b.ring(brass, [0, 4.16, 3.693], 0.237, 0.034)
     for (const d of [-1, 1]) b.box(slate, [d * 1.23, 4.469, 0], [3.584, 0.29, 5.94], [0, 0, -d * 0.785])
   })
   g.glow([x, 4.16, z + 3.71], 4.78)
@@ -106,7 +175,38 @@ export function forest(g: Garden) {
   gate(g, 0, -14.42)
   towerSpire(g, -0.045, 0, -19, 0.79)
   cottage(g, -10, -17, 0.27, 1, 0)
+  wheel(g, -8.33, -13.212, true)
   churchExterior(g, 10, -17)
+  const flood = part(g, 'Flood', [8.16, 0, -10.128], (b) => {
+    for (let i = 0; i < 63; i++) {
+      const t = i / 63
+      b.bud(
+        i % 4 ? 0x35768b : 0x3c839a,
+        [t * 5.774 - 2.78, 0.016, 0.931 - t * 2.314 + g.rand() - 0.5],
+        [0.72, 0.031, 0.489 + g.rand() * 0.815]
+      )
+    }
+    for (let i = 0; i < 31; i++)
+      b.bud(
+        i % 5 ? 0x67b5c5 : 0xe4fcff,
+        [g.rand() * 3.5 - 1.4, 0.049, g.rand() * 1.814 - 1.296],
+        [0.307, 0.01, 0.051]
+      )
+  })
+  flood.scale.z = 0.582
+  g.sync.push(({ flags: f }) => {
+    flood.visible = !(f.mage || f.metHealer || f.healer || f.churchVisited)
+  })
+  for (const d of [-1, 1])
+    for (let i = 0; i < 25; i++) {
+      const x = 4.43 + i * 0.24
+      g.land.bud(
+        0x705d46,
+        [-x, 0.013, -8.861 - (x - 4.43) * 0.418 + d * 0.524],
+        [0.176, 0.014, 0.063],
+        [0, -0.394, 0]
+      )
+    }
   lamp(g, -2.47, 0.97, 2.27)
   lamp(g, 2.43, -6.45, 2.34, -1)
   lamp(g, -3.82, 11.53, 2.17)

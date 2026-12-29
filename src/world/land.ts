@@ -1,11 +1,28 @@
 import * as T from 'three'
+import type { Action, GameState, MapId, Pos } from '../../shared/game'
 import { Clay, Splat, TAU, type V, stream } from './clay'
 import { halo } from './sky'
-import { brush } from './pigment'
+import { brush, relief } from './pigment'
 
 export type Coord = [number, number]
 export type Path = { width: number; points: Coord[] }
 export type State = 'active' | 'done' | 'inactive'
+
+export type Shot = { position: T.Vector3; target: T.Vector3; fov: number }
+export function shot(position: V, target: V, fov = 38): Shot {
+  return { position: new T.Vector3(...position), target: new T.Vector3(...target), fov }
+}
+
+export type Terrain = {
+  spawn: Pos
+  entries: Record<string, Pos>
+  arrivals?: Partial<Record<MapId, Pos>>
+  canWalk(x: number, z: number): boolean
+  syncState?(s: GameState, before?: GameState, action?: Action): void
+  cameraShot?(s: GameState, hero?: Pos): Shot | undefined
+  surface?(p: Pos): string
+}
+export type Landscape = (g: Garden, mode: 'explore' | 'battle', initial?: GameState) => Terrain
 
 export class Garden {
   scene = new T.Scene()
@@ -14,7 +31,10 @@ export class Garden {
   shade = new Splat()
   light = new Splat()
   rand = stream(37)
-  ticks: Array<(t: number) => void> = []
+  groundAt = (x: number, z: number) => 'grass'
+  sync: NonNullable<Terrain['syncState']>[] = []
+  doors: Record<string, (opening: boolean) => void> = {}
+  ticks: Array<(t: number, dt: number) => void> = []
   states: Record<string, (s: State) => void> = {}
   private obstacles: Array<[number, number, number, number]> = []
   pick<T>(a: T[]): T {
@@ -36,8 +56,17 @@ export class Garden {
   }
   finish() {
     const mesh = this.land.mesh()
-    if (mesh.material instanceof T.MeshLambertMaterial) brush(mesh.material)
     this.scene.add(mesh, this.lit.mesh(true), this.shade.mesh(), this.light.mesh(true))
+    const key = this.scene.getObjectByName('Key')
+    const cast = key instanceof T.DirectionalLight ? relief(mesh, key) : undefined
+    this.scene.traverse((obj) => {
+      if (
+        obj instanceof T.Mesh &&
+        obj.material instanceof T.MeshLambertMaterial &&
+        (obj === mesh || obj.name === 'Terrain')
+      )
+        brush(obj.material, cast)
+    })
   }
 }
 
@@ -131,7 +160,7 @@ export function wild(g: Garden, x: number, z: number, s: number, y = 0) {
 }
 
 export const path = (width: number, ...points: Coord[]): Path => ({ width, points })
-function distance(x: number, z: number, paths: Path[]) {
+export function distance(x: number, z: number, paths: Path[]) {
   let d = 1000
   for (const road of paths) {
     const v = road.points
@@ -155,6 +184,15 @@ export function ground(
   bounds: [number, number, number, number] = [-23, 23, -22, 22]
 ) {
   const [x1, x2, z1, z2] = bounds
+  const previous = g.groundAt
+  g.groundAt = (x, z) =>
+    x < x1 || x > x2 || z < z1 || z > z2
+      ? previous(x, z)
+      : type === 'stone'
+        ? 'stone'
+        : distance(x, z, paths) < 1
+          ? 'dirt'
+          : 'grass'
   const rng = g.rand
   const colors: number[] = [],
     pos: number[] = [],
@@ -190,8 +228,9 @@ export function ground(
   geo.setIndex(ix)
   geo.computeVertexNormals()
   const mat = new T.MeshLambertMaterial({ vertexColors: true })
-  brush(mat)
-  g.scene.add(new T.Mesh(geo, mat))
+  const mesh = new T.Mesh(geo, mat)
+  mesh.name = 'Terrain'
+  g.scene.add(mesh)
   const amount = (x2 - x1) * (z2 - z1) * 1.85
   for (let i = 0; i < amount; i++) {
     const x = x1 + rng() * (x2 - x1),
