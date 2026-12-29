@@ -7,5 +7,8 @@ export default defineConfig({
     watch: { ignored: ['**/local-docs/**'] },
     fs: { deny: ['.env', '.env.*', '**/.git/**', '**/server/**', '**/tests/**', '**/local-docs/**', '**/art/**', '**/*.{crt,pem,key}'] }
   },
-  build: { target: 'es2022' }
+  build: {
+    target: 'es2022',
+    rollupOptions: { input: { index: 'index.html', admin: 'admin/index.html' } }
+  }
 })

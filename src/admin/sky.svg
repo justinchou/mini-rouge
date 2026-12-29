@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 265" fill="none">
+  <defs>
+    <radialGradient id="glow">
+      <stop stop-color="#f6c276" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#49758b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="moon" x2="0" y2="1">
+      <stop stop-color="#ffebbb"/>
+      <stop offset="1" stop-color="#e7ad69"/>
+    </linearGradient>
+    <g id="pine">
+      <path d="M0 -46l-6 18 3 -1 -9 16 6 -2 -10 13 14 -2V0h4v-5l13 3 -10 -14 6 2 -8 -15 3 1Z"/>
+    </g>
+    <g id="house">
+      <path d="M0 0v-13h-5L9 -26l12 3 11 12 -4 1V0Z"/>
+      <path fill="#efbe77" d="M4 -11h2v4H4zm4 0h2v4H8zm11 1h2v3h-2z"/>
+    </g>
+  </defs>
+  <ellipse cx="654" cy="154" rx="386" ry="240" fill="url(#glow)"/>
+  <circle cx="657" cy="127" r="51" fill="url(#moon)"/>
+  <circle cx="657" cy="127" r="60" stroke="#efda91" stroke-opacity=".28"/>
+  <path fill="#ffe5ad" d="M420 58l1 5 5 1 -5 1 -1 5 -1 -5 -5 -1 5 -1zm127 23 1 3 3 1 -3 1 -1 3 -1 -3 -3 -1 3 -1zm230 -41 1 5 5 1 -5 1 -1 5 -1 -5 -5 -1 5 -1zm118 63 1 5 5 1 -5 1 -1 5 -1 -5 -5 -1 5 -1z"/>
+  <g fill="#eef0cf">
+    <circle cx="399" cy="93" r="1"/><circle cx="493" cy="53" r="1"/><circle cx="511" cy="116" r="1"/>
+    <circle cx="713" cy="54" r="1"/><circle cx="615" cy="39" r="1.5"/><circle cx="562" cy="32" r="1"/>
+    <circle cx="805" cy="85" r="1.2"/><circle cx="942" cy="83" r="1"/><circle cx="871" cy="72" r="1"/>
+  </g>
+  <path fill="#e4c097" opacity=".32" d="M503 129l48 -4 20 -5 22 4 17 1 12 4h-61l-9 3h-25zm146 -19 40 -4 14 -6 24 -5 13 7 26 3 12 5zm-244 41 23 -8 46 -5 40 13z"/>
+  <path fill="#69838b" d="M214 222l119 -62 45 5 61 -25 31 15 66 -37 10 3 50 56 44 -22 28 14 42 -44 11 3 52 -48 30 23 20 -3 47 29 100 -42 29 10 81 -12v180H214Z"/>
+  <path fill="#a7aca4" d="M470 155l66 -37 10 3 25 29 -30 -20 -10 12 1 -10zm240 -30 11 3 52 -48 30 23 -26 -13 11 21 -16 -12 -10 17 -1 -11 -35 31z"/>
+  <path fill="#35596c" d="M0 251l302 -89 38 11 82 -32 17 12 19 -7 50 40 82 -37 54 39 37 -11 26 7 73 -35 31 4 74 -47 25 4 93 -35 77 58v132H0Z"/>
+  <g fill="#214557">
+    <path d="M0 250l185 -45 117 -14 53 -21 68 33 49 -13 112 35 120 -36 64 -22 68 7 91 -26 85 -5 68 -26v148H0Z"/>
+    <use href="#pine" x="417" y="207"/><use href="#pine" x="447" y="203"/>
+    <use href="#house" x="495" y="203"/><use href="#house" x="529" y="213"/>
+    <use href="#house" x="675" y="200"/><use href="#house" x="711" y="190"/>
+    <use href="#pine" x="743" y="183"/><use href="#pine" x="756" y="179"/>
+    <use href="#pine" x="847" y="179"/><use href="#pine" x="874" y="169"/>
+    <use href="#pine" x="928" y="162"/><use href="#pine" x="943" y="157"/>
+  </g>
+  <g fill="#112f40">
+    <path d="M576 228l82 -15 61 -6 70 -32 38 -9 48 10 117 -39 88 -24v152H0v-25l290 -44 74 14 34 -2 78 14z"/>
+    <path d="M783 197l4 -65h-8l13 -13 8 -25 3 -18 4 19 9 24 13 13h-9l3 52Z"/>
+    <path d="M781 163l23 -10 21 10v10h-44Z"/>
+    <path fill="#edbc71" d="M791 150v-10a4 4 0 018 0v10zm14 0v-10a4 4 0 018 0v10z"/>
+    <path stroke="#e6b45e" d="M803 82V66l12 3 -12 3"/>
+    <use href="#house" x="768" y="191"/><use href="#house" x="822" y="176"/>
+    <use href="#pine" x="876" y="182"/><use href="#pine" x="899" y="172"/>
+    <use href="#pine" x="966" y="159"/><use href="#pine" x="983" y="158"/>
+    <use href="#pine" x="387" y="223"/><use href="#pine" x="352" y="217"/>
+    <use href="#pine" x="651" y="230"/><use href="#pine" x="675" y="225"/>
+  </g>
+</svg>

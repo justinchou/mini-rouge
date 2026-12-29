@@ -6,6 +6,7 @@ RUN timeout -k 5 90 npm ci --no-audit --no-fund --fetch-retries=1 --registry=htt
 
 FROM dependencies AS build
 COPY tsconfig.json vite.config.ts index.html ./
+COPY admin/index.html ./admin/
 COPY src ./src
 COPY public ./public
 COPY server ./server

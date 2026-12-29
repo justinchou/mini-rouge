@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#102e40" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Mini Rouge · 运营后台</title>
+    <link rel="icon" type="image/svg+xml" href="/crest.svg" />
+    <script type="module" src="/src/admin/main.ts"></script>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <div class="brand"><img width="34" height="34" src="/crest.svg" alt="" /> Mini Rouge</div>
+        <div class="actions" hidden>
+          <button id="refresh"><i data-lucide="refresh-cw"></i>刷新</button>
+          <button id="logout"><i data-lucide="log-out"></i>退出</button>
+        </div>
+      </nav>
+      <div class="wrap headline" hidden>
+        <h1>运营概览</h1>
+        <p>北京时间 <time id="clock"></time></p>
+      </div>
+    </header>
+    <main class="wrap">
+      <form class="card" method="post" hidden>
+        <img width="58" height="58" src="/crest.svg" alt="" />
+        <h1>运营后台</h1>
+        <label for="password">运营口令</label>
+        <input type="password" id="password" required autocomplete="current-password" />
+        <button><i data-lucide="lock-keyhole"></i>登录后台</button>
+      </form>
+      <p id="status" role="status">正在连接…</p>
+      <section id="dashboard" hidden>
+        <dl class="card stats">
+          <div title="包含尚未创建主角的所有注册账号">
+            <dt><i data-lucide="users-round"></i>总用户数</dt>
+            <dd id="accounts"></dd>
+          </div>
+          <div title="从采集开始累计，合并同一账号多端重叠的游玩区间">
+            <dt><i data-lucide="clock-3"></i>累计游玩时长</dt>
+            <dd id="playMs"></dd>
+          </div>
+          <div title="北京时间今日零点以来有有效游玩的账号数">
+            <dt><i data-lucide="sun"></i>日活</dt>
+            <dd id="todayActive"></dd>
+          </div>
+          <div title="今日和前六个自然日中有有效游玩的去重账号数">
+            <dt><i data-lucide="calendar-days"></i>周活</dt>
+            <dd id="weeklyActive"></dd>
+          </div>
+        </dl>
+        <div class="analysis">
+          <section class="card trend">
+            <div class="head">
+              <h2>近七日趋势</h2>
+              <div class="switch" role="group" aria-label="趋势指标">
+                <button id="active" aria-pressed="true">日活</button>
+                <button id="duration" aria-pressed="false">游玩时长</button>
+              </div>
+            </div>
+            <div id="plot" aria-hidden="true"></div>
+          </section>
+          <section class="card details">
+            <h2>每日明细</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>日期</th>
+                  <th>日活</th>
+                  <th>游玩时长</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </section>
+        </div>
+        <footer>
+          <span><i data-lucide="history"></i>活跃与时长自 <time id="coverage"></time> 开始采集</span>
+          <span>周活按含今日在内的七个自然日去重</span>
+        </footer>
+      </section>
+    </main>
+  </body>
+</html>
