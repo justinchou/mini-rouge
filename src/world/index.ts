@@ -13,11 +13,13 @@ import { ridge } from './lands/ridge'
 import { harbor } from './lands/harbor'
 import { grove } from './lands/grove'
 import { salt } from './lands/salt'
+import { capital } from './lands/capital'
+import { summit } from './lands/summit'
 import { breakfast } from './breakfast'
 
 export { createEnemy } from './creatures'
 type FirstMap = Exclude<MapId, LandId>
-const landscapes: Partial<Record<LandId, Landscape>> = { ridge, harbor, grove, salt }
+const landscapes: Partial<Record<LandId, Landscape>> = { ridge, harbor, grove, salt, capital, summit }
 
 export type World = Terrain & {
   scene: T.Scene

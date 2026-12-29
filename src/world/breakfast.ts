@@ -4,7 +4,7 @@ import { TAU } from './clay'
 import { part, bench, wheat, envelope, motion, ink, oak, brass, paper, rimGold } from './workshop'
 import { sack } from './lands/ridgeCart'
 
-export function breakfast(g: Garden) {
+export function breakfast(g: Garden, withSack = true) {
   const b = g.land
   bench(g, 5.663, 3.408, 2.637, 1.239, 0.796)
   b.box(0x9f3633, [5.69, 0.804, 3.41], [2.58, 0.028, 1.224])
@@ -39,8 +39,10 @@ export function breakfast(g: Garden) {
   b.bar(brass, [4.784, 1.059, 3.587], [4.491, 1.399, 3.317], 0.019)
   b.bud(rimGold, [4.491, 1.389, 3.317], [0.038, 0.066, 0.036])
   for (let j = 0; j < 3; j++) envelope(b, [5.46 + 0.072 * j, 0.851 + j * 0.042, 3.514], 1.02)
-  sack(b, [7.599, 0, 2.243], 1.928)
-  wheat(b, [7.579, 0.827, 2.85], 1.367)
+  if (withSack) {
+    sack(b, [7.599, 0, 2.243], 1.928)
+    wheat(b, [7.579, 0.827, 2.85], 1.367)
+  }
   const vat = part(g, 'WashBasin', [6.851, 0, 5.022], (b) => {
     b.cylinder(0xab7448, [0, 0.256, 0], 0.667, 0.561, 0.512, 16)
     for (let i = 0; i < 16; i++) {
