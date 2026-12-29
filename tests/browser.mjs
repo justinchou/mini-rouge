@@ -83,6 +83,24 @@ let page, state
 const control = (id) => page.locator('[data-do="' + id + '"]:visible').first()
 const press = (element) => (touch ? element.tap() : element.click())
 const click = (id) => press(control(id))
+async function openPopup(id) {
+  await click(id)
+  const covered = await page.locator('#ui').evaluate((ui) => {
+    // inert 会跳过背景的命中检测，即使图标画在弹窗上方。同步解除后按绘制顺序检查。
+    const tools = ui.querySelectorAll('.tools button')
+    if (!ui.inert || !tools.length) return false
+    ui.inert = false
+    try {
+      return [...tools].every((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect()
+        return document.elementFromPoint(x + width / 2, y + height / 2)?.closest('#layer')
+      })
+    } finally {
+      ui.inert = true
+    }
+  })
+  assert.ok(covered, id + ' 弹窗及遮罩应覆盖背景工具栏')
+}
 async function photo(label) {
   if (label === 'title' || label === 'finished') await page.waitForTimeout(800)
   if (label.startsWith('room-')) await page.waitForTimeout(400)
@@ -137,7 +155,7 @@ async function open(register) {
   await page.goto(baseURL.href, { waitUntil: 'domcontentloaded' })
   await control('start').waitFor()
   if (register) await photo('title')
-  await click(register ? 'start' : 'login')
+  await openPopup(register ? 'start' : 'login')
   await page.locator('#auth input[name="username"]').fill(username)
   await page.locator('#auth input[name="password"]').fill(password)
   await response(register ? 'register' : 'login', () => press(page.locator('#auth [type=submit]')))
@@ -258,7 +276,7 @@ async function fight() {
   if (id === 'watcher') {
     const [a, b, ...others] = state.battle.formation
     assert.equal(others.length, 2)
-    await click('arrange')
+    await openPopup('arrange')
     await click('swap:' + a)
     await act('formation', 'swap:' + b)
     assert.deepEqual(state.battle.formation, [b, a, ...others])
@@ -268,7 +286,7 @@ async function fight() {
   if (id === 'sentinel' || id === 'dragon') assert.deepEqual(state.battle.formation, state.lastFormation)
   if (id === 'boar') {
     const start = state.battle.formation
-    await click('arrange')
+    await openPopup('arrange')
     await click('swap:' + start[0])
     await act('formation', 'swap:' + start[1])
     assert.equal(state.battle.enemies[0].target, start[1])
@@ -524,7 +542,13 @@ try {
   await open(true)
   await control('lead').waitFor()
   await photo('village')
-  await click('pause')
+  for (const id of ['bag', 'atlas', 'journal']) {
+    await openPopup(id)
+    const close = page.locator('#layer header [aria-label="关闭"]')
+    await press(close)
+    await close.waitFor({ state: 'hidden' })
+  }
+  await openPopup('pause')
   const beforeRestart = structuredClone(state)
   await click('restart')
   await click('role:healer')
