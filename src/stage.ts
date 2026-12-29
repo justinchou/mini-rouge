@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { createWorld, type World } from './world'
-import { Pawn } from './actor'
+import { Cast, rescueShot } from './cast'
+import { tileScenery } from './scenery'
+import { shot } from './world/land'
 import {
   objective,
   POINTS,
@@ -8,14 +10,14 @@ import {
   type GameState,
   type Pos,
   type MapId,
+  type Action,
   type BattleEvent
 } from '../shared/game'
-import { pointName, recruit } from '../shared/roles'
-import { battleOrder, frontCount } from '../shared/formation'
+import { pointName } from '../shared/roles'
 import type { Role } from '../shared/game'
 import { distance, pathTo, PartyTrail } from './path'
 import { icon, actionIcon } from './ui'
-import { music } from './music'
+import { music, updateAmbience, stopAmbience } from './music'
 import { BattlePlayback } from './battle-playback'
 
 type Mode = 'title' | 'explore' | 'battle' | 'rescue' | 'ending'
@@ -43,7 +45,11 @@ export class Stage {
   })
   readonly camera = new T.PerspectiveCamera(42, 1, 0.065, 190)
   private w!: World
-  private pawns = new Map<string, Pawn>()
+  private cast!: Cast
+  private releaseTiles?: () => void
+  private get pawns() {
+    return this.cast.pawns
+  }
   private map?: MapId
   private state?: GameState
   private previewing = false
@@ -63,7 +69,18 @@ export class Stage {
   input = { x: 0, z: 0 }
   markers = localStorage.getItem('markers') !== '0'
   canMove = false
+  running = false
   paused = false
+  menu = false
+  private passage?: { id: string; time: number }
+  private skipped = false
+  private top = 0
+  private bottom = 0
+  private focus = ''
+  private tools: DOMRect[] = []
+  private frustum = new T.Frustum()
+  private matrix = new T.Matrix4()
+  private bound = new T.Sphere()
   nearest = ''
   onNear = (id: string) => {}
   onArrival = (id: string) => {}
@@ -79,26 +96,25 @@ export class Stage {
   }
   private resize() {
     const { clientWidth: w, clientHeight: h } = this.canvas.parentElement!
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75, Math.sqrt(2450000 / (w * h))))
+    this.renderer.setPixelRatio(
+      Math.min(
+        devicePixelRatio,
+        1.75,
+        Math.sqrt((matchMedia('(pointer:coarse)').matches ? 1200000 : 2450000) / (w * h))
+      )
+    )
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
-    if (this.w) this.cameraFrame(1)
-  }
-  private add(id: string, model: string, p: Pos, yaw = 0, scale = 1) {
-    const before = this.pawns.get(id)
-    if (before && before.variant === model) return before
-    before?.dispose()
-    const actor = new Pawn(model, scale)
-    actor.position.copy(spot(p))
-    actor.rotation.y = yaw
-    this.w.scene.add(actor)
-    this.pawns.set(id, actor)
-    actor.ready.catch(() => this.error('模型加载失败，请刷新页面'))
-    return actor
+    if (this.w) {
+      this.measure()
+      this.cameraFrame(1)
+    }
   }
   private prepare(map: MapId, mode: Mode) {
     this.skip()
+    this.passage = undefined
+    stopAmbience()
     const overlay = document.getElementById('motion')!
     overlay.className = ''
     overlay.textContent = ''
@@ -106,10 +122,10 @@ export class Stage {
     this.goal.removeFromParent()
     this.glow.visible = this.goal.visible = false
     this.cancel()
-    for (const a of this.pawns.values()) a.dispose()
-    this.pawns.clear()
+    this.cast?.dispose()
     this.labels.replaceChildren()
     this.marks = []
+    this.releaseTiles?.()
     this.w?.dispose()
     this.map = map
     this.mode = mode
@@ -117,8 +133,11 @@ export class Stage {
     this.w = createWorld(
       map,
       mode === 'rescue' ? 'battle' : mode,
-      mode === 'explore' ? this.state?.room : undefined
+      mode === 'explore' ? this.state?.room : undefined,
+      this.state
     )
+    this.releaseTiles = mode === 'explore' ? tileScenery(this.w.scene) : undefined
+    this.cast = new Cast(this.w, this.error)
     this.w.scene.add(this.glow, this.goal)
     music(mode, this.state)
     this.nearest = ''
@@ -127,67 +146,91 @@ export class Stage {
     this.state = undefined
     this.prepare('village', 'title')
     const p = this.w.spawn
-    const hero = this.add('hero', 'hero', p, Math.PI + 0.23)
+    const hero = this.cast.place('hero', 'hero', p, Math.PI + 0.23, 1, { lead: true, quality: 'near' })
     this.cameraFrame(1)
     return hero.ready
   }
   preview(role: Role) {
-    if (this.mode !== 'title') this.prepare('village', 'title')
+    if (this.mode !== 'title') {
+      this.state = undefined
+      this.prepare('village', 'title')
+    }
     this.previewing = true
-    const pawn = this.add('hero', role, this.w.spawn, Math.PI + 0.23)
-    pawn.position.copy(spot(this.w.spawn))
-    pawn.rotation.y = -0.38
+    this.cast.place('hero', role, this.w.spawn, -0.38, 1, { id: role, lead: true, quality: 'near' })
     this.cameraFrame(1)
   }
-  show(s: GameState, force = false) {
+  show(s: GameState, force = false, action?: Action) {
     this.movedAt = 0
     const mode = s.battle
       ? 'battle'
-      : s.panel?.kind === 'ending' && s.panel.step < 13
+      : (s.panel?.kind === 'ending' && s.panel.step < 13) ||
+          (s.panel?.point === 'dragonIntro' && s.panel.step >= 6)
         ? 'rescue'
         : s.panel?.kind === 'ending' || s.completed
           ? 'ending'
           : 'explore'
-    // 同一张地图的驿车、近道和回头坡也可能把队首送回同名入口。
     const old = this.state
-    const transfer = !!old && !s.position && (old.position !== null || s.entry !== old.entry ||
-      s.flags.ridgeLoop !== old.flags.ridgeLoop || s.flags.ridgeProof !== old.flags.ridgeProof)
+    const transfer =
+      !!old &&
+      !s.position &&
+      (old.position !== null ||
+        s.entry !== old.entry ||
+        s.flags.ridgeLoop !== old.flags.ridgeLoop ||
+        s.flags.ridgeProof !== old.flags.ridgeProof)
     const change =
       force ||
       !this.w ||
       mode !== this.mode ||
       this.map !== s.map ||
-      s.room !== this.state?.room ||
-      s.plays !== this.state?.plays
+      s.room !== old?.room ||
+      s.plays !== old?.plays ||
+      s.battle?.id !== old?.battle?.id ||
+      s.flags.dawn !== old?.flags.dawn ||
+      s.flags.summitVillage !== old?.flags.summitVillage ||
+      (s.map === 'summit' &&
+        (s.journey?.core !== old?.journey?.core || s.journey?.finale !== old?.journey?.finale))
     this.state = s
     if (change) this.prepare(s.map, mode)
-    else music(mode, s)
-    if (mode === 'battle') this.battle(s)
-    else if (mode === 'rescue') {
-      const step = s.panel!.step
-      const hero = this.add(s.party[0].id, s.party[0].id, { x: -1.56, z: 0.24 }, 1.28)
-      const baby = this.add('baby', 'dragon', { x: 0.62, z: 0.18 }, -1.16)
-      const bell = this.add('bell', 'dragon', { x: -0.65, z: -1.23 }, -0.3)
-      bell.bellOnly = true
-      bell.gear()
-      baby.rope = baby.lock = false
-      baby.freed = true
-      baby.gear()
-      if (step >= 6) {
-        const mother = this.add('mother', 'dragon', { x: 2.24, z: -1.94 }, -1.14, 1.72)
-        mother.rope = mother.lock = false
-        mother.freed = true
-        mother.gear()
-        baby.rotation.y = 0.86 * Math.PI
-        hero.rotation.y = 2.14
-      }
-    } else if (mode === 'ending') {
-      this.add(s.party[0].id, s.party[0].id, this.w.spawn, Math.PI + 0.26)
-    } else this.explore(s, transfer)
-    if (change || transfer) this.cameraFrame(1)
+    else {
+      music(mode, s)
+      this.w.syncState?.(s, this.skipped ? undefined : old, action)
+      this.w.syncRoom?.(s)
+    }
+    if (!force && old?.room && !s.room && old.map === s.map) this.w.closeDoor?.(old.room + 'Door')
+    if (mode === 'explore') this.explore(s, transfer || change)
+    if (transfer) for (const a of s.party) this.pawns.get(a.id)?.resetMotion()
+    this.cast.arrange(s, mode, this.trail, force ? undefined : old, action)
+    if (change || transfer || this.skipped || (s.panel && old?.panel?.point !== s.panel.point))
+      this.cameraFrame(1)
+    this.skipped = false
+  }
+  enterDoor(id: string) {
+    this.w.openDoor?.(id)
+    this.passage = { id, time: 0 }
+    this.cameraFrame(1)
+  }
+  jump() {
+    if (this.canMove && this.state) this.pawns.get(this.state.party[0].id)?.jump()
+  }
+  pause(paused: boolean) {
+    this.paused = paused
+    if (paused && this.state && !this.state.panel && !this.state.battle)
+      for (const a of this.state.party) this.pawns.get(a.id)?.resetMotion()
+  }
+  measure() {
+    const el = (name: string) => document.querySelector<HTMLElement>('#ui .' + name)?.getBoundingClientRect()
+    this.tools = Array.from(
+      document.querySelectorAll('.hud .leftTop,.hud .party,.hud .tools,.hud #near,.hud #stick,.hud .jump'),
+      (e) => e.getBoundingClientRect()
+    ).filter((r) => r.height > 0)
+    this.top = el('opponents')?.bottom || 0
+    this.bottom = innerHeight - (el('battlebar')?.top ?? el('dialog')?.top ?? innerHeight)
   }
   get position(): Pos {
-    const p = this.pawns.get(this.state?.party[0].id ?? 'hero')?.position || this.w.spawn
+    const p =
+      this.mode === 'explore'
+        ? this.trail.behind(0)
+        : this.pawns.get(this.state?.party[0].id ?? 'hero')?.position || this.w.spawn
     return { x: +p.x.toFixed(2), z: +p.z.toFixed(2) }
   }
   get points() {
@@ -198,20 +241,9 @@ export class Stage {
       this.cancel()
       this.nearest = ''
     }
-    this.w.syncRoom?.(s)
-    if (s.map === 'forest') this.w.setPointState('bridge', s.flags.bridge ? 'done' : 'inactive')
-    if (s.map === 'tower') this.w.setPointState('star', s.flags.star ? 'done' : 'inactive')
     const entry = this.w.entries?.[s.entry] ?? this.w.spawn
     const spawn = s.position && this.w.canWalk(s.position.x, s.position.z) ? s.position : entry
-    if (transfer || !this.pawns.has(s.party[0].id)) this.trail.start(spawn, this.w.canWalk)
-    s.party.forEach((a, i) => {
-      const at = i ? this.trail.behind(i) : spawn
-      const pawn = this.add(a.id, a.id, at, Math.PI, 0.91)
-      if (transfer) {
-        pawn.position.copy(spot(at))
-        pawn.rotation.y = Math.PI
-      }
-    })
+    if (transfer || !this.w.canWalk(this.position.x, this.position.z)) this.trail.start(spawn, this.w.canWalk)
     this.labels.replaceChildren()
     this.marks = []
     const current = objective(s).ids
@@ -222,22 +254,9 @@ export class Stage {
       const active = visible(s, id)
       const done = !!s.flags[id]
       this.w.setPointState(id, done ? 'done' : active ? 'active' : 'inactive')
-      if (!active) {
-        this.pawns.get('poi:' + id)?.dispose()
-        this.pawns.delete('poi:' + id)
-        continue
-      }
+      if (!active) continue
       const highlighted = current.includes(id)
       const npc = landmark.kind === 'npc' || landmark.kind === 'shop'
-      if (npc || landmark.kind === 'enemy') {
-        const key = npc
-          ? id === 'net' || id === 'mage' || id === 'healer'
-            ? recruit(s, id)
-            : id
-          : landmark.monster!
-        const obj = this.add('poi:' + id, key, point, 0, 0.93)
-        obj.rotation.y = Math.atan2(this.position.x - point.x, this.position.z - point.z)
-      }
       if (done && (landmark.kind === 'chest' || id === 'bridge')) continue
       const el = document.createElement('button')
       el.type = 'button'
@@ -263,41 +282,9 @@ export class Stage {
                     : 1.4
       })
     }
+    this.marks.sort((a, b) => Number(current.includes(b.point.id)) - Number(current.includes(a.point.id)))
     if (!this.marks.some((m) => m.point.id === this.nearest)) this.nearest = ''
     if (s.panel) this.cancel()
-  }
-  private battle(s: GameState) {
-    const b = s.battle!
-    const front = frontCount(s.party.length)
-    battleOrder(s).forEach((a, i) => {
-      const close = i < front
-      const rowCount = close ? front : s.party.length - front
-      const x = close ? -2.18 : -3.95
-      const z = rowCount === 1 ? (close ? -0.25 : 0.6) : (i % front ? -1.43 : 0.68) + (close ? 0 : 0.62)
-      const yaw = Math.PI / 2 + Math.atan2(z, -x + 2)
-      const actor = this.add(a.id, a.id, { x, z }, yaw)
-      actor.position.set(x, 0, z)
-      actor.rotation.y = yaw
-      actor.down = !a.hp
-    })
-    b.enemies.forEach((e, i) => {
-      const z = (i - (b.enemies.length - 1) / 2) * 2.26
-      const x = b.enemies.length === 1 ? 2.54 : i % 2 === 0 ? 2.35 : 3.54
-      const a = this.add(
-        e.id,
-        e.kind,
-        { x, z },
-        e.kind === 'dragon' ? -0.81 : -Math.PI / 2 - Math.atan2(z, x + 2),
-        e.kind === 'dragon' ? 1.15 : 1.18
-      )
-      a.visible = e.hp > 0
-      a.charging = e.charge
-      if (e.kind === 'dragon') {
-        a.rope = b.rope > 0
-        a.lock = b.lock > 0
-        a.gear()
-      }
-    })
   }
   select(id: string) {
     const obj = this.pawns.get(id)
@@ -309,7 +296,8 @@ export class Stage {
     this.route = ''
     this.goal.visible = false
     this.input.x = this.input.z = 0
-    for (const a of this.pawns.values()) a.walking = false
+    this.running = false
+    if (this.cast) for (const a of this.pawns.values()) a.walking = false
   }
   navigate(id: string) {
     if (this.mode !== 'explore' || !this.canMove) return
@@ -362,7 +350,9 @@ export class Stage {
       z = next.z - where.z
     }
     const length = Math.hypot(x, z)
-    const amount = (next ? Math.min(dt * 4.6, length) : dt * 4.6) / Math.max(length, 0.001)
+    hero.running = next ? this.walk.length > 2 : this.running
+    const speed = (hero.running ? 4.6 : 2.12) * (next ? 1 : Math.min(1, length * 1.75))
+    const amount = Math.min(dt * speed, next ? length : Infinity) / Math.max(length, 0.001)
     hero.walking = length > 0.001
     if (hero.walking) {
       const a = where.x + x * amount,
@@ -392,9 +382,13 @@ export class Stage {
       }
     }
     this.trail.advance(where)
+    const line = this.trail.formation(this.state!.party.length, this.w.canWalk)
     this.state!.party.slice(1).forEach((member, i) => {
       const actor = this.pawns.get(member.id)!
-      const mark = this.trail.behind(i + 1)
+      const mark = line[i + 1]
+      actor.visible = !!mark
+      if (!mark) return
+      actor.running = hero.running
       actor.walking = distance(actor.position, mark) > 0.001
       if (actor.walking && this.w.canWalk(mark.x, mark.z)) {
         actor.rotation.y = Math.atan2(mark.x - actor.position.x, mark.z - actor.position.z)
@@ -409,8 +403,6 @@ export class Stage {
         best = d
         id = m.point.id
       }
-      const npc = this.pawns.get('poi:' + m.point.id)
-      if (npc && d < 4) npc.rotation.y = Math.atan2(where.x - m.point.x, where.z - m.point.z)
     }
     if (id !== this.nearest) {
       this.nearest = id
@@ -422,7 +414,22 @@ export class Stage {
     let position = v(),
       aim = v(),
       fov = 42
-    const width = cam.aspect
+    const width = innerWidth / innerHeight
+    const s = this.state
+    const panel = s?.panel
+    const door = this.passage && this.points.find((pt) => pt.id === this.passage?.id)
+    const plan =
+      this.mode === 'rescue'
+        ? rescueShot(panel!)
+        : panel?.point === 'seal' && panel.kind === 'dialog' && panel.step >= 7
+          ? shot([3.86, 1.45, 5.93], [3.37, 1.18, 4.34], 36)
+          : panel?.point === 'mirror'
+            ? shot([2.63, 1.41, 2.37], [2.77, 0.97, -1.02], 41)
+            : door
+              ? shot([door.x + 1.56, 2.36, door.z + 4.1], [door.x, 1.19, door.z - 0.32], 39)
+              : s && !this.playback
+                ? (this.cast.releaseShot ?? this.w.cameraShot?.(s, this.position))
+                : undefined
     if (this.previewing) {
       const portrait = width <= 1
       const p = spot(this.w.spawn, 1.08)
@@ -442,23 +449,20 @@ export class Stage {
         aim.x += 0.8
         position.z += 1
       }
-    } else if (this.mode === 'rescue') {
-      const reunion = (this.state?.panel?.step ?? 0) >= 6
-      aim = reunion ? v(0.44, 0.93, -0.64) : v(-0.29, 0.63, 0)
-      position = reunion ? v(-0.53, 3.04, 7.35) : v(-0.34, 2.5, 5.25)
-      if (width < 1.3) position.z *= 1.35 / width
-      if (innerHeight < 545) aim.y -= 0.38
+    } else if (plan) {
+      aim = plan.target.clone()
+      position = plan.position.clone()
+      fov = plan.fov
+      if (this.mode === 'battle') {
+        aim.y = 1.04
+        aim.x -= 0.52
+      }
     } else if (this.mode === 'battle') {
       const dist = Math.max(1, 1.65 / width)
       fov = 39
-      position = v(1.25, 4.82 * dist, 10.52 * dist)
-      aim = v(-0.36, 0.12, 0.2)
-      if (this.state?.battle?.field && !this.playback) {
-        const compact = innerHeight < 500
-        const factor = compact ? 1.4 : 1.16
-        position.sub(aim).multiplyScalar(factor).add(aim)
-        aim.y = compact ? 0.22 : 0.55
-      }
+      position = v(0.23, 4.12 * dist, 10.52 * dist)
+      aim = v(-0.67, 0.52, 0.2)
+      if (!this.playback) aim.y = 1.04
       this.playback?.camera(position, aim, width)
     } else if (this.state?.room) {
       aim = v(0, 0.85, 0)
@@ -474,12 +478,34 @@ export class Stage {
       const at = this.points.find((obj) => obj.id === (subject || p?.point))
       if (at && p?.kind === 'dialog') {
         aim.lerp(spot(at), 0.52)
-        aim.y = 0.54
-        position = aim.clone().add(v(2.9, 3.4, 4.1))
+        aim.y = 0.91
+        const angle = Math.atan2(hero.position.x - at.x, hero.position.z - at.z)
+        const side = angle > 0 ? -1.04 : 1.04
+        position = aim.clone().add(v(3.85 * Math.sin(angle + side), 2.14, 3.85 * Math.cos(angle + side)))
       } else {
         const extra = width < 1.25 ? 1.3 : 1
         position = aim.clone().add(v(0, 10.8 * extra, 10.1 * extra))
       }
+    }
+    // 让实景取景框的中线落在文字和面板让出的区域，避免抬高视线截断手部。
+    const top = this.playback ? 0 : this.top
+    const bottom = this.playback ? 0 : this.bottom
+    const room = Math.max(0.31, 1 - (top + bottom) / innerHeight)
+    const cut = panel?.point + '/' + (plan ? plan.fov : 0)
+    if (this.focus !== cut && panel) speed = 1
+    this.focus = cut
+    if (plan || top || bottom) {
+      const window = Math.min(
+        1,
+        this.mode === 'battle'
+          ? Math.min(width / 1.42, Math.max(0.55, room * (plan ? 2.28 : 1.93)))
+          : Math.min(width / 1.35, room + 0.055)
+      )
+      cam.zoom = window
+      cam.setViewOffset(innerWidth, innerHeight, 0, (bottom - top) * 0.5, innerWidth, innerHeight)
+    } else {
+      cam.zoom = 1
+      cam.clearViewOffset()
     }
     this.aim.lerp(aim, speed)
     cam.position.lerp(position, speed)
@@ -493,20 +519,30 @@ export class Stage {
       h = innerHeight
     this.labels.hidden = !this.markers || this.mode !== 'explore' || !this.canMove
     if (this.labels.hidden) return
+    const busy = this.tools.slice()
+    const hero = spot(this.trail.behind(0), 0.9).project(this.camera)
+    busy.push(
+      new DOMRect(((hero.x + 1) * w) / 2 - h * 0.05, ((1 - hero.y) * h) / 2 - h * 0.08, h * 0.1, h * 0.16)
+    )
     for (const { el, point, height } of this.marks) {
-      const d = distance(this.position, point)
+      const d = distance(this.trail.behind(0), point)
       const current = el.classList.contains('quest')
       const pos = spot(point, height).project(this.camera)
       const x = ((pos.x + 1) * w) / 2,
         y = ((1 - pos.y) * h) / 2
-      const hide =
-        x < 15 ||
-        x > w - 15 ||
-        y < 42 ||
+      const kind = POINTS[point.id].kind
+      const small = !current && this.nearest !== point.id && (kind === 'object' || kind === 'chest')
+      const half = small ? 14 : 12 + (el.ariaLabel?.length ?? 3) * (h < 500 ? 6 : 8)
+      const y0 = y - (small ? 26 : current ? 60 : 52)
+      el.hidden =
+        x < half ||
+        x > w - half ||
+        y0 < 0 ||
         y > h - 10 ||
-        (!current && d > (POINTS[point.id].kind === 'chest' ? 3.7 : 8))
-      el.hidden = hide
-      if (!hide) {
+        (!current && d > (kind === 'chest' ? 3.7 : 8)) ||
+        busy.some((r) => x + half > r.left && x - half < r.right && y0 < r.bottom && y > r.top)
+      if (!el.hidden) {
+        busy.push(new DOMRect(x - half, y0, 2 * half, y - y0))
         el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-91%)`
         el.classList.toggle('close', this.nearest === point.id)
       }
@@ -518,16 +554,49 @@ export class Stage {
     if (!this.w || this.paused || document.hidden) return
     this.time += dt
     if (this.mode === 'explore' && this.canMove) this.move(dt)
+    if (this.passage) {
+      const hero = this.pawns.get(this.state!.party[0].id)!
+      const door = this.points.find((p) => p.id === this.passage?.id)!
+      this.passage.time += dt
+      hero.rotation.y = Math.atan2(door.x - hero.position.x, door.z - hero.position.z)
+      hero.walking = true
+      hero.position.lerp(spot(door), Math.min(1, dt / Math.max(0.001, 0.42 - this.passage.time)))
+    }
+    if (this.state) {
+      this.cast.tick(dt, this.canMove)
+      if (this.mode === 'explore' && !this.menu) updateAmbience(this.state, this.position, dt)
+    }
     this.w.update(dt, this.time)
     this.playback?.update(dt)
-    for (const pawn of this.pawns.values()) pawn.tick(dt, this.time)
     this.cameraFrame(1 - Math.exp(-dt * (this.playback ? 18 : 7)))
+    // 蒙皮件独立裁剪会截断动作。按整组人物的活动范围剔除镜外演员，避免持续蒙皮。
+    this.frustum.setFromProjectionMatrix(
+      this.matrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)
+    )
+    const outside = []
+    const child = this.state?.panel?.point === 'summitMeal' && this.pawns.get('baby')
+    const spoon = child && this.camera.position.distanceTo(child.position) < 3.5
+    for (const pawn of this.pawns.values()) {
+      if (!pawn.visible) continue
+      if (this.mode === 'explore' && pawn.parent === this.w.scene) {
+        this.bound.center.copy(pawn.position).y += pawn.scale.y
+        this.bound.radius = pawn.scale.y * (pawn.variant === 'dragon' ? 3.1 : 2)
+        if ((spoon && pawn !== child) || !this.frustum.intersectsSphere(this.bound)) {
+          pawn.visible = false
+          outside.push(pawn)
+          continue
+        }
+      }
+      pawn.tick(dt, this.time)
+    }
     this.playback?.project(this.camera)
     this.placeMarkers()
     this.renderer.render(this.w.scene, this.camera)
+    for (const pawn of outside) pawn.visible = true
   }
   skip() {
     if (!this.playback) return
+    this.skipped = true
     this.playback.finish(true)
     this.playback = undefined
     this.cameraFrame(1)
@@ -535,6 +604,7 @@ export class Stage {
   async perform(events: BattleEvent[], speed: number) {
     if (!this.state?.battle || !events.length) return
     this.skip()
+    this.skipped = false
     this.select('')
     const playback = new BattlePlayback(this.w.scene, this.pawns, this.state, events, speed)
     this.playback = playback
@@ -543,5 +613,6 @@ export class Stage {
       this.playback = undefined
       this.cameraFrame(1)
     }
+    return this.skipped
   }
 }
