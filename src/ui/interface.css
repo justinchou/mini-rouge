@@ -2,6 +2,23 @@
 #layer {
   z-index: 4;
 }
+.finale.title {
+  max-height: 95dvh;
+  overflow-y: auto;
+  touch-action: pan-y;
+  top: 50%;
+}
+.finale .title-actions {
+  gap: 0.44em;
+}
+@media (max-height: 450px) {
+  .finale.title {
+    gap: 0.42em;
+  }
+  .finale.title p {
+    margin: 0;
+  }
+}
 
 /* 号令与战况分开。查看技能时仍能辨认威胁、装置和队员状态。 */
 .strategic .field {

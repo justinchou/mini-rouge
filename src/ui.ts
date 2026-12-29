@@ -61,6 +61,10 @@ import { muted, scoreOff, effectsOff } from './music'
 import { battleOrder, canArrange, frontCount } from '../shared/formation'
 import { orderFor, planHint } from '../shared/combat'
 import { pointName, roleName } from '../shared/roles'
+import { adventureButtons, archive, routeLog } from './ui/journey'
+import { destinations } from '../shared/journey'
+import { landReady } from '../shared/lands'
+import { routes } from '../shared/lands/ridge'
 import { ROOM_NAMES } from '../shared/rooms'
 import {
   ITEMS,
@@ -158,6 +162,10 @@ export const border = `<div class="border" aria-hidden="true"><i></i><i></i><i><
 const titleTools = () =>
   `<div class="tools top">${round('sound', muted ? 'mute' : 'sound', muted ? '开启声音' : '关闭声音')}${document.fullscreenEnabled ? round('full', document.fullscreenElement ? 'exitFull' : 'full', '全屏切换') : ''}</div>`
 export function title(data?: { username: string; state: GameState }) {
+  const s = data?.state
+  const j = s?.journey
+  const chapter = !s?.flags.dawn ? 0 : j?.finale ? 5 : j?.nodes.includes('capital') || s.map === 'capital' ? 4
+    : s.flags.ridgeOpen ? (j?.regions.length ? 3 : 2) : 1
   return `<div class="front">
   ${border}${titleTools()}
   <section class="title">
@@ -172,7 +180,7 @@ export function title(data?: { username: string; state: GameState }) {
     <button data-do="help" class="plain">${icon('help', 16)} 玩法指南</button>
    </div>
   </section>
-  <div class="footer"><span>CHAPTER &nbsp; I</span><i></i>第一章</div>
+  <div class="footer"><span>CHAPTER &nbsp; ${['I','II','III','IV','V','VI'][chapter]}</span><i></i>${['第一章','北岭驿站','第三章','第四章','地下王城','归途'][chapter]}</div>
  </div>`
 }
 export function windowBox(title: string, pic: string, inside: string, cls = '', back = 'back') {
@@ -200,8 +208,8 @@ export function manual() {
     'book',
     `<div class="guide">
  <h3>${icon('compass')} 寻找晨钟</h3><p>晨曦村已三天没有日出。先去村口广场找村长，追寻同伴与铜钟的下落。金色叹号标记当前目标。沿森林、磨坊、教堂寻找伙伴。村内与磨坊对岸的八栋房屋都可入内。</p>
- <h3>${icon('step')} 走近并交谈</h3><p>按 WASD 或方向键移动，按 E 或空格交互。手机可用左下摇杆移动。点地面行走，点路标或任务可自动走近。按 Esc 返回。</p>
- <h3>${icon('fight')} 并肩作战</h3><p>开战前可以交换两人站位。前排先行动，也更容易被近战攻击。第一轮确认行动后，阵型锁定到战斗结束。普通攻击恢复魔力，防御化解重击。全员就绪后确认行动。战败可重新挑战。</p>
+ <h3>${icon('step')} 走近并交谈</h3><p>按 WASD 或方向键移动，按 E 或空格交互。手机可用左下摇杆移动。点地面行走，点路标或任务可自动走近。M 打开地图，J 查看手记，B 打开行囊。通车后从地图乘车回访。按 Esc 返回。</p>
+ <h3>${icon('fight')} 并肩作战</h3><p>开战前可以交换两人站位。前排先行动，也更容易被近战攻击。第一轮确认行动后，阵型锁定到战斗结束。普通攻击恢复魔力，防御化解重击。全员就绪后确认行动。点队员可撤回指令。协作技占用两人，撤销时同时释放。点战况查看机关、上轮结果和行动目标。演出中按空格可跳过。</p>
  <h3>${icon('save')} 再会</h3><p>每回合自动存档。换设备时连接同一游戏服务，使用原账号登录即可续玩。离线时冒险暂停，重连后自动恢复。</p></div>`
   )
 }
@@ -245,16 +253,25 @@ export function hud(s: GameState, near: string) {
  </div>`
 }
 export function journal(s: GameState) {
+  const destination = routes[s.puzzle.ridgeRoute - 1]
+  const church = s.journey?.story && !s.journey.evidence && s.party.length === 4 &&
+    destinations(s).includes('church')
+  const location = s.journey?.exploring ? '通关世界' : s.journey?.story ? '本次冒险' : ''
+  const lead = objective(s)
   return windowBox(
     '旅途手记',
     'scroll',
-    `<div class="entries">${quests(s)
+    `<h3>${location ? location + ' · ' : ''}${MAPS[s.map]}</h3>
+    ${lead.ids.length ? '<p>' + esc(lead.text) + '</p><div class="pick">' + button('lead', '前往当前目标', 'compass', 'gold') + (church ? button('travel:church', '回教堂查看谱架', 'bell') : '') + '</div>' : ''}
+    ${destination ? '<p>三路坡 · 正在追踪' + destination.name + '</p>' : ''}
+    ${routeLog(s.journey)}
+    <div class="entries">${quests(s)
       .map(
         (q, i) =>
-          `<article class="${q.done ? 'done' : ''}">${icon(q.done ? 'check' : i === 0 ? 'flag' : 'feather')}<div><b>${q.name}</b><p>${q.text}</p></div></article>`
+          `<article class="${q.done ? 'done' : ''}">${icon(q.done ? 'check' : i === 0 ? 'flag' : 'feather')}<div><b>${esc(q.name)}</b><p>${esc(q.text)}</p></div></article>`
       )
       .join('')}</div>
- ${!s.completed ? button('lead', '前往当前目标', 'compass', 'gold') : ''}`
+ `
   )
 }
 export function pause(data: { username: string; state: GameState }, playing: boolean) {
@@ -271,7 +288,7 @@ export function pause(data: { username: string; state: GameState }, playing: boo
     playing ? '游戏菜单' : '我的冒险',
     'user',
     `<div class="profile">${badge(s.party[0].id)}<div><h3>${s.flags.creating ? esc(data.username) : esc(s.party[0].name) + ' · ' + s.party[0].job}</h3><p>${s.flags.creating ? '' : esc(data.username) + '　·　'}${s.room ? ROOM_NAMES[s.room] : MAPS[s.map]}　·　Lv.${s.party[0].level}　·　${s.party.length} 人</p></div></div>
- <div class="menu">${button('back', playing ? '继续游戏' : '返回', 'next', 'gold')}${!s.flags.creating && !s.battle && (!s.panel || s.completed) ? button('rename', '修改主角名', 'feather') : ''}${settings}${s.flags.creating ? '' : button('restart', '重新启程', 'reset')}${button('logout', '退出账号', 'exit')}</div>`,
+ <div class="menu">${button('back', playing ? '继续游戏' : '返回', 'next', 'gold')}${!s.flags.creating && !s.battle && !s.journey?.ending && (!s.panel || s.completed) ? button('rename', '修改主角名', 'feather') : ''}${adventureButtons(s)}${archive(s)}${settings}${button('logout', '退出账号', 'exit')}</div>`,
     'compact'
   )
 }
@@ -360,7 +377,7 @@ export function dialogue(s: GameState) {
 export function finish(s: GameState) {
   const count = quests(s).filter((q) => q.done).length
   return `<div class="front">${border}<section class="title finale">${crest}<div>第 一 章　·　完</div><h1>晨曦再临</h1><p>两声晨钟，三声回应。<br>村庄与幼龙都等到了黎明。</p><p>旅途手记　${count} / ${quests(s).length}</p>
- <div class="title-actions">${button('home', '返回标题', 'home', 'gold')}${button('restart', '再次启程', 'reset', 'dark')}</div></section></div>`
+ <div class="title-actions">${s.party.length === 4 && landReady('ridge') ? button('continue', '继续第二章', 'step', 'gold') : ''}${button('home', '返回标题', 'home', 'dark')}${adventureButtons(s)}</div></section></div>`
 }
 const castIcons: Record<string, string> = {
   attack: 'sword',
