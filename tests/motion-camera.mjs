@@ -436,6 +436,7 @@ try {
         return pics.save()
       }
       async function tower() {
+        const { rescueShot } = await import('/src/cast.ts')
         const pics = gallery(3, 4, 501, 268)
         const a = await add('hero', 'hero', { lead: true, keepsake: 'full', emptyHand: true })
         const d = await add('dragon', 'baby', {}, 0.668)
@@ -451,9 +452,16 @@ try {
             kind: step === 7 ? 'dialog' : 'ending'
           }
           directStory({ panel, party: [{ id: 'hero' }] }, cast, {})
-          for (const dt of step === 3 ? [0.23, 0.45, 0.37] : [0.22, 0.41, 0.59]) {
+          const frames =
+            step === 7 ? [0.49, 0.73, 0.83] : step === 3 ? [0.23, 0.45, 0.37] : [0.22, 0.41, 0.59]
+          for (const dt of frames) {
             time += dt
             for (const p of cast.values()) p.tick(dt, time)
+            if (step === 7 && dt === 0.73) {
+              const gap = a.anchor('Token').distanceTo(d.anchor('EarL'))
+              console.log('耳畔偏差', gap)
+              check(gap < 0.025, '铜片没有放在幼龙耳畔')
+            }
             if (step === 3 && dt !== 0.45) {
               const palm = a.anchor('GripR', 0.058, 0.003, 0.094)
               const miss = palm.distanceTo(b.anchor('BellRing', -0.38, -0.39, 0.48))
@@ -463,8 +471,9 @@ try {
             pics.shoot(title, view, aim, fov)
           }
         }
-        row(7, 'Trust', [-1.54, 1.01, 3.73], [0.052, 0.856, 0.012])
-        console.log('耳畔偏差', a.anchor('Token').distanceTo(d.anchor('EyeL', 0.212, -0.017, -0.402)))
+        const ear = rescueShot({ point: 'dragonIntro', step: 7 })
+        row(7, 'Trust', ear.position.toArray(), ear.target.toArray(), ear.fov)
+        check(a.anchor('Token').distanceTo(d.anchor('EarL')) > 0.25, '回望时没有撤手')
         d.freed = true
         d.bindings(0, 0)
         const b = await add('dragon', 'bell', {}, 0.74)

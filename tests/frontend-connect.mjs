@@ -5,6 +5,7 @@ import { initialState, advance } from '../server/engine.ts'
 import { actor } from '../server/party.ts'
 import { begin } from '../server/battle.ts'
 import { show } from '../server/journey.ts'
+import { turn } from './grove-play.ts'
 
 const origin = 'http://web:5190'
 const browser = await chromium.launch({
@@ -94,6 +95,9 @@ async function photo(name, seconds = 0.28) {
   })
   console.log(name, JSON.stringify(data))
   assert.deepEqual(errors, [])
+  if (name === 'groveRescue-667' || name === 'meal') {
+    assert.ok(data.triangles <= 350000 && data.calls <= 160, name + ' 超出移动端单帧预算')
+  }
 }
 const selected = process.argv.slice(2)
 const run = (id) => !selected.length || selected.includes(id)
@@ -211,6 +215,22 @@ async function restore(s) {
   await wait(0.1)
 }
 const actorLook = (id) => page.evaluate((id) => window.view.pawns.get(id)?.look, id)
+async function inShot(id, joint) {
+  const pos = await page.evaluate(
+    ([id, joint]) => {
+      const v = window.view
+      const pawn = v.pawns.get(id)
+      if (!pawn?.visible || !pawn.getObjectByName(joint)) return
+      const p = pawn.anchor(joint).project(v.camera)
+      const x = ((1 + p.x) * innerWidth) / 2
+      const y = ((1 - p.y) * innerHeight) / 2
+      return { x, y, z: p.z, margin: Math.min(x, innerWidth - x, y - v.top, innerHeight - v.bottom - y) }
+    },
+    [id, joint]
+  )
+  console.log('取景', id, joint, pos)
+  assert.ok(pos && pos.margin > 8 && Math.abs(pos.z) < 1, id + ' 的 ' + joint + ' 落在面板或画幅外')
+}
 const point = (s, id) => advance(s, { type: 'interact', id })
 const next = async (id) => {
   const old = state.version
@@ -266,6 +286,7 @@ async function samples() {
     show(s, 'seal', '晨钟碎片', '铜片上的太阳渐渐暖了起来。', { kind: 'dialog', step: 7 })
     await restore(s)
     await photo('locket')
+    await inShot('hero', 'Token')
   }
   if (run('formation')) {
     await photo('group-667')
@@ -345,7 +366,7 @@ async function samples() {
     assert.equal(state.map, 'ridge')
     await photo('ridge-arrival')
   }
-  if (run('dragon')) {
+  if (run('dragon') || run('ear')) {
     const s = seed('tower', { dawn: false, watcher: true, sentinel: true, echo: true })
     point(s, 'dragon')
     for (let i = 0; i < 6; i++) advance(s, { type: 'next' })
@@ -353,6 +374,10 @@ async function samples() {
     await photo('trust-667')
     await next('next')
     await photo('ear-667', 1.12)
+    await inShot('hero', 'Token')
+    await photo('reply-667', 0.84)
+  }
+  if (run('dragon')) {
     await next('next')
     await next('next')
     await next('next')
@@ -379,6 +404,7 @@ async function samples() {
     }
     await next('next')
     await photo('offer-1366', 1.28)
+    await inShot('hero', 'Token')
     assert.equal(await page.evaluate(() => view.pawns.get('mother').visible), false)
     await next('next')
     assert.equal((await actorLook('baby')).keepsake, 'full')
@@ -388,23 +414,33 @@ async function samples() {
     assert.equal(await page.evaluate(() => view.pawns.get('mother').visible), true)
     await page.setViewportSize({ width: 667, height: 375 })
   }
-  if (run('battle')) {
+  if (run('battle') || run('cable')) {
     for (const [map, fight] of [
       ['ridge', 'ridgeEscort'],
       ['grove', 'groveRescue'],
       ['capital', 'capitalEcho'],
       ['summit', 'summitRoad']
     ]) {
+      if (!run('battle') && fight !== 'groveRescue') continue
       const s = seed(map)
       begin(s, fight)
       await restore(s)
       await photo(fight + '-667')
       if (fight === 'ridgeEscort')
         assert.equal(await page.evaluate(() => view.pawns.get('cast:ridgeCourier').parent.name), 'MailCoach')
-      if (fight === 'groveRescue')
+      if (fight === 'groveRescue') {
         assert.ok(
           await page.evaluate(() => [...view.pawns.values()].some((p) => p.parent.name === 'GroveHighSeat'))
         )
+        for (const person of ['groveElder', 'groveYounger', 'groveCoal', 'groveQing', 'groveTao'])
+          await inShot('cast:' + person, 'Head')
+        turn(s, 'haul/low', 'brace/high')
+        turn(s, 'haul/high', 'cog')
+        await restore(s)
+        await photo('crossing-667', 0.91)
+        await inShot('cast:groveElder', 'Head')
+        await inShot('cast:groveCoal', 'Head')
+      }
     }
   }
   if (run('return') || run('stills')) {
@@ -447,6 +483,7 @@ async function samples() {
     await photo('home')
     await next('choose:palm')
     await photo('palm', 1.22)
+    await inShot('baby', 'Token')
     const gap = await page.evaluate(() =>
       view.pawns
         .get('hero')
@@ -481,6 +518,7 @@ async function samples() {
     }
     await photo('spoon', 0.59)
     await photo('meal', 1.74)
+    assert.equal(await page.evaluate(() => view.pawns.get('baby').getObjectByName('WideBody').visible), true)
   }
 }
 try {
