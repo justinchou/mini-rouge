@@ -1,4 +1,5 @@
 import type { GameState } from '../../shared/game'
+import { REGIONS, type Region } from '../../shared/journey'
 import type { Material } from './materials'
 import { ratchet, type Play } from './mix'
 
@@ -25,15 +26,29 @@ function ridgeBell(play: Play, key: string) {
   }
 }
 
-// 传出的四格保留首棒原物件、力度和空拍，第二棒在空格处从另一侧接手。
-function relay(play: Play, place: string, slot = 0, reply = false) {
-  const gap = slot || ({ harbor: 2, grove: 3, salt: 4 } as Record<string, number>)[place]
+// 转柄时第二口气被盖印声遮住。抬轮后先听第一道线，再多转两格听到远处的回应。
+function oldDrum(play: Play, step: string) {
+  ratchet(play, 3, 0, 0.87)
+  play('gust', 0.114, 1.11, 0.134)
+  play('sigh', 0.192, 0.77, 0.177)
+  if (step === 'replay') return
+  play('gust', 0.103, 0.81, 0.756)
+  play('sigh', 0.119, 1.08, 0.842)
+  if (step === 'turn') play('drum', 0.237, 1.17, 0.919)
+  else play('risingBreath', 0.12, 1, 0.826)
+}
+
+// 首棒的空位不随玩家选择改变。第二棒从另一侧补入半窗、低铃或铜针。
+function relay(play: Play, place: Region, reply?: Region) {
+  const gap = REGIONS.indexOf(place) + 2
   for (let i = 1; i <= 4; i++) {
+    const t = 0.27 * (i - 1)
     if (i === gap) {
-      if (reply) play('pin', 0.15, 1.22, 0.27 * (i - 1), 0.33)
+      if (reply === 'harbor') play('wood', 0.104, 1.19, t, 0.33)
+      if (reply === 'grove') play('bell', 0.153, 0.91, t, 0.33)
+      if (reply === 'salt') play('pin', 0.15, 1.22, t, 0.33)
       continue
     }
-    const t = 0.27 * (i - 1)
     if (place === 'grove') play('bell', 0.157, i === 1 ? 1.49 : 0.91, t, -0.31)
     else if (place === 'salt') play(i === 2 ? 'cord' : 'twang', 0.163, i === 2 ? 0.75 : 1.15, t, -0.31)
     else play('wood', i === 3 ? 0.087 : 0.186, 1.19, t, -0.31)
@@ -133,6 +148,7 @@ const props: Record<string, [Material, number]> = {
   groveCurtain: ['silk', 0.69],
   groveRelay: ['cord', 0.96],
   saltShuo: ['wood', 1.14],
+  saltCart: ['cloth', 0.92],
   saltRope: ['cord', 0.83],
   saltHook: ['iron', 1.27],
   saltHerd: ['snarl', 1.1],
@@ -201,7 +217,6 @@ const props: Record<string, [Material, number]> = {
   capitalWindow: ['hinge', 1.14],
   capitalShaft: ['gust', 1.32],
   capitalRope: ['twang', 0.81],
-  capitalDrum: ['drum', 0.74],
   summitRoll: ['paper', 0.74],
   summitLan: ['glass', 0.86],
   summitBeam: ['splash', 1.19],
@@ -246,7 +261,9 @@ const props: Record<string, [Material, number]> = {
   summitLamp: ['iron', 0.82],
   summitLoop: ['snow', 0.85],
   summitGate: ['wood', 0.78],
+  summitDescent: ['leaves', 1.22],
   outpostBoard: ['snow', 0.83],
+  outpostYu: ['paper', 0.96],
   outpostSeat: ['wood', 0.89],
   outpostBox: ['hinge', 0.78],
   outpostBack: ['cloth', 0.92],
@@ -284,6 +301,9 @@ const props: Record<string, [Material, number]> = {
   seabedFifth: ['iron', 0.81],
   seabedGauge: ['paper', 1.06],
   seabedPump: ['hinge', 0.77],
+  seabedSea: ['hinge', 1.38],
+  seabedGate: ['iron', 1.16],
+  seabedValve: ['pin', 0.89],
   seabedModel: ['wood', 1.17],
   seabedLever: ['iron', 1.12],
   seabedTracks: ['paper', 1.29],
@@ -472,12 +492,30 @@ export function chapters(play: Play, old: GameState, s: GameState, id: string, k
     at('leaves', 0.81)
     return at('sigh', 0.84, 0.172, 0.1)
   }
-  if (/^gap[1-4]$/.test(k))
-    return relay(
-      play,
-      id.startsWith('summit') ? s.journey?.relays[0] || 'grove' : s.journey?.relays[0] || s.map,
-      Number(k.at(-1))
-    )
+  if (id === 'harborDike' && (k === 'slant' || k === 'straight' || k.startsWith('gap'))) {
+    for (let i = 1; i <= 4; i++) {
+      const t = 0.27 * (i - 1)
+      if (i === p.harborGap) {
+        play('pin', 0.111, 1.19, t, -0.43)
+        play('pin', 0.111, 0.93, t, 0.43)
+      } else at('wood', 1.19, t)
+    }
+    return
+  }
+  const [first, second] = s.journey?.relays || []
+  if (s.journey && old.journey && s.journey.relays.length > old.journey.relays.length)
+    return relay(play, first, second)
+  if (/^gap[1-4]$/.test(k)) {
+    const place = first || (s.map === 'grove' ? 'grove' : 'harbor')
+    if (k !== 'gap' + (REGIONS.indexOf(place) + 2)) return at('scrape', 1.25)
+    return relay(play, place)
+  }
+  if (id === 'summitRecords') {
+    if (k === 'replay' && !old.puzzle.chorusRecords) return oldDrum(play, 'extend')
+    if (k === 'play' || k === 'replay') return relay(play, first)
+    if (opened('chorusRecords') && k === second) return relay(play, first, second)
+    return at('scrape', 0.84)
+  }
   if (
     id.startsWith('summit') &&
     s.panel?.point === id &&
@@ -546,7 +584,7 @@ export function chapters(play: Play, old: GameState, s: GameState, id: string, k
     at('splash', 0.86, 0.19)
     return at('stone', 1.49, 0.213)
   }
-  if (k === 'one' || k === 'two' || k === 'twice') {
+  if (id.startsWith('grove') && (k === 'one' || k === 'two' || k === 'twice')) {
     at('wood', 1.27)
     if (k !== 'one') at('wood', 1.17, 0.154)
     return
@@ -605,7 +643,25 @@ export function chapters(play: Play, old: GameState, s: GameState, id: string, k
     at('crack')
     return at('grit', 0.61 + Number(k.at(-1)) * 0.176, 0.079)
   }
-  if (id === 'saltRope' && k === 'demo') for (let i = 0; i < 3; i++) at('twang', 1.08 + i * 0.19, i * 0.167)
+  if ((id === 'saltCart' || id === 'saltShuo') && k === 'borrow') {
+    at('cloth', 0.89)
+    if (id === 'saltCart') at('wood', 0.76, 0.184)
+    return
+  }
+  if (id === 'saltLan' && ['one', 'two', 'three'].includes(k)) {
+    const count = k === 'one' ? 1 : k === 'two' ? 2 : 3
+    for (let i = 0; i < count; i++) at('wood', 1.41, i * 0.158)
+    if (opened('saltCups')) at('glass', 1.14, 0.217, 0.092)
+    return
+  }
+  if (id === 'saltRope') {
+    if (opened('saltPulled')) {
+      at('cord', 0.8)
+      return at('twang', 0.71, 0.263)
+    }
+    if (k === 'turn') return at('paper', 0.92)
+    if (k === 'demo') for (let i = 0; i < 3; i++) at('twang', 1.08 + i * 0.19, i * 0.167)
+  }
   if (k === 'confirmStation' || k === 'confirmRoam') {
     at('stone', 0.74)
     return at(k === 'confirmStation' ? 'glass' : 'cloth', 0.87, 0.16)
@@ -631,6 +687,10 @@ export function chapters(play: Play, old: GameState, s: GameState, id: string, k
     at('hiss')
     return at('spark', 1.12, 0.067)
   }
+  if (id === 'capitalDesk' && (k === 'ferry' || k === 'relay')) {
+    at('cog', 1.19, 0, 0.119)
+    return at(k === 'ferry' ? 'wood' : 'pin', 0.95, 0.114)
+  }
   if (k === 'confirmFerry' || k === 'confirmRelay') {
     at('iron', 0.78)
     ratchet(play, 6, 0.092, 0.76)
@@ -646,11 +706,51 @@ export function chapters(play: Play, old: GameState, s: GameState, id: string, k
     at('splash', 0.78, 0.09)
     return at('wood', 0.82, 0.59)
   }
-  if (id === 'capitalDrum' && ['turn', 'replay', 'extend'].includes(k)) {
-    ratchet(play, 5, 0, 0.87)
-    for (let i = 0; i < 3; i++) at('drum', 1.17, 0.189 + 0.316 * i)
-    if (k === 'extend') at('answer', 0.83, 1.219)
-    return
+  if (id === 'capitalOld') {
+    if (k === 'north' || k === 'nw') {
+      at('paper', 0.93)
+      return at(k === 'nw' ? 'pin' : 'gust', 1.14, 0.108)
+    }
+    if (k === 'zero') return stamp(0.147, 0.84)
+    if (k === 'one' || k === 'two') {
+      ratchet(play, k === 'one' ? 1 : 2, 0, 0.92, 0.18)
+      at('drum', 1.19, 0.045)
+      if (opened('chorusReader')) at('sigh', 0.86, 0.31)
+      return
+    }
+    if (k === 'nine' || k === 'six') {
+      at('scrape', 1.37)
+      return at(k === 'nine' ? 'iron' : 'wood', 1.18, 0.141)
+    }
+    if (k === 'up' || k === 'down') return at(k === 'up' ? 'pin' : 'thump', 1.32)
+    if (k === 'inside' || k === 'outside') {
+      at('hinge', 1.28)
+      return at(k === 'inside' ? 'pin' : 'paper', 0.91, 0.159)
+    }
+    if (k === 'round') {
+      ratchet(play, 5, 0, 0.91)
+      return at('drum', 0.81, 0.353)
+    }
+    if (['rod', 'short', 'long', 'wall'].includes(k)) {
+      at('pin', k === 'rod' ? 0.81 : 1.27)
+      if (!f.chorusStamp) at('drum', 0.98)
+      if (k !== 'wall') at('twang', 1.04, 0.19)
+      if (k !== 'long') at('sigh', 0.78, 0.381)
+      return
+    }
+  }
+  if (id === 'capitalDrum') {
+    if (k === 'turn' || k === 'replay' || k === 'extend' || k === 'show') return oldDrum(play, k)
+    if (k === 'lift') {
+      at('hinge', 1.26)
+      return at('pin', 1.11, 0.163)
+    }
+    if (k === 'press') return at('thump', 0.95)
+    if (k === 'answer') {
+      at('weight', 1.16)
+      return at('weight', 0.91, 0.52)
+    }
+    return at('scrape', 1.13)
   }
   if (id === 'summitQing' && (k === 'low' || k === 'high')) return at('bell', k === 'low' ? 0.84 : 1.38)
   if (id === 'summitBell' && k === 'bench') {
@@ -674,9 +774,6 @@ export function chapters(play: Play, old: GameState, s: GameState, id: string, k
     at('wood')
     return at(k === 'open3' ? 'splash' : 'bubble', 0.74, 0.121)
   }
-  if (id === 'summitRecords' && k === s.journey?.relays[1]) return relay(play, s.journey.relays[0], 0, true)
-  if (id === 'summitRecords' && (k === 'play' || k === 'replay'))
-    return relay(play, s.journey?.relays[0] || 'grove')
   if (id === 'summitAnswer') {
     if (k === 'fake') return stamp(0.013)
     if (k === 'send') {

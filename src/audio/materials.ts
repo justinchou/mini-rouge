@@ -91,7 +91,7 @@ function water(splash: boolean) {
 }
 
 // 脉冲列驱动两段共鸣腔，脉冲间隔受气息和颤动调制。
-function throat(seconds: number, base: number, formant: number, lift: number, rasp: number) {
+function throat(seconds: number, base: number, formant: number, lift: number, rasp: number, rising = false) {
   const a = clip(seconds),
     chest = resonator(formant, formant * 0.44),
     mouth = resonator(formant * 2.38, formant * 0.6)
@@ -99,7 +99,8 @@ function throat(seconds: number, base: number, formant: number, lift: number, ra
     jitter = 1
   for (let i = 0; i < a.length; i++) {
     const t = i / a.length
-    p += (base * jitter * (1 + lift * Math.sin(4.14 * t - 0.29) + 0.034 * Math.sin(41 * t))) / rate
+    const contour = rising ? t * t : Math.sin(4.14 * t - 0.29)
+    p += (base * jitter * (1 + lift * contour + 0.034 * Math.sin(41 * t))) / rate
     if (p >= 1) {
       p -= 1
       jitter = 1 + rand() * rasp
@@ -174,6 +175,7 @@ const sources = {
   snarl: () => throat(0.396, 97, 510, 0.4, 0.22),
   call: () => throat(0.617, 239, 573, 0.33, 0.066),
   answer: () => throat(1.028, 119, 317, 0.39, 0.063),
+  risingBreath: () => throat(0.738, 149, 482, 0.94, 0.081, true),
   sigh: () => throat(0.28, 173, 694, 0.21, 0.32),
   pipe: () => throat(0.77, 152, 312, 0.003, 0.003)
 }

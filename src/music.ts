@@ -211,10 +211,16 @@ export function playInteraction(before: GameState, after: GameState, action: Act
   const point = before.panel?.point
   const repeatable =
     point === 'ridgeBell' ||
+    point === 'harborDike' ||
+    point === 'harborDock' ||
+    point === 'harborLens' ||
+    point === 'groveRelay' ||
+    point === 'saltRelay' ||
     point === 'summitRecords' ||
     point === 'seabedLever' ||
     point === 'seabedTracks' ||
     point === 'capitalPeaks' ||
+    point === 'capitalOld' ||
     point === 'capitalDrum'
   if (repeatable || action.type === 'close') signals.stop()
   interaction((repeatable ? signals : objects).cue(), before, after, action)
