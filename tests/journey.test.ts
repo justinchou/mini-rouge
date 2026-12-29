@@ -125,11 +125,16 @@ test('确认后不允许覆盖终章，保留通关后探索、再次启程和�
       { type: 'explore' },
       { type: 'resume' },
       { type: 'continue' },
+      { type: 'interact', id: 'capitalDesk', position: { x: 1, z: 1 } },
+      { type: 'interact', id: 'summitMeal', position: { x: 1, z: 1 } },
       { type: 'travel', map: 'church', position: { x: 1, z: 1 } }
     ] as const) {
       assert.throws(() => advance(s, action))
       assert.deepEqual(s, before)
     }
+    assert.throws(() =>
+      advance(s, { type: 'start', ...fresh, position: { x: 1, z: 1 } } as unknown as Action)
+    )
     assert.throws(() => start(s, 'hero', fresh.name))
     assert.throws(() => replay(s, again))
     assert.deepEqual(s, before)

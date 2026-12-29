@@ -71,20 +71,22 @@ export function advance(s: GameState, a: Action): BattleEvent[] {
     } else throw new ApiError('请先完成当前交互')
     return []
   }
+  let position = s.position
   if (a.position != null) {
     const { x, z } = a.position
     check(Number.isFinite(x) && Number.isFinite(z) && Math.abs(x) <= 30 && Math.abs(z) <= 30, '位置超出地图')
-    // 旅行成功后落在目的地入口。非法跳转不能顺带写入出发地坐标。
-    if (a.type !== 'travel') s.position = { x, z }
+    position = { x, z }
   }
   switch (a.type) {
     case 'travel':
       revisit(s, a.map)
-      break
+      return []
     case 'interact':
       check(Object.hasOwn(POINTS, a.id) && visible(s, a.id), '这里已经没有东西了')
+      // 先验证地标，再记录出发点。交互本身可能切换地图并重设位置。
+      s.position = position
       enter(s, a.id)
-      break
+      return []
     case 'equip':
       wear(s, a.id, a.target)
       break
@@ -96,5 +98,6 @@ export function advance(s: GameState, a: Action): BattleEvent[] {
     default:
       throw new ApiError('当前操作不可用')
   }
+  s.position = position
   return []
 }
