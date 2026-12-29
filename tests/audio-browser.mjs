@@ -173,6 +173,44 @@ try {
     )
     stats.injuryRms = energies
     check(energies[1] > energies[0] && energies[3] > energies[0], '轻重伤力度')
+    const tags = await offline('salt-tags', 5.6, (cue) => {
+      const homes = ['saltPot', 'saltHoof', 'saltPin', 'saltLight', 'saltFruit', 'saltWheel']
+      const flags = {}
+      interaction(cue(0.05), ...story('saltPot', '针'))
+      for (const [i, id] of homes.entries()) {
+        flags[id] = true
+        interaction(cue(0.85 + i * 0.78), ...story(id, '锅蹄针灯果轮'[i], {}, flags))
+      }
+    })
+    stats.tags = Array.from({ length: 7 }, (_, i) => {
+      const t = 0.05 + 0.78 * i
+      return rms(tags.subarray(t * rate, (t + 0.64) * rate))
+    })
+    check(
+      stats.tags.every((x) => x > 0.001),
+      '绳牌失声'
+    )
+    await offline('salt-shoes', 2.6, (cue) => {
+      interaction(cue(0.09), ...story('saltShoes'))
+      interaction(cue(0.63), ...story('saltShoes', 'heel', {}, { saltHeel: true }))
+      interaction(cue(1.18), ...story('saltShoes', 'front'))
+      interaction(cue(1.74), ...story('saltShoes', 'back', {}, { saltShoes: true }))
+    })
+    await offline('old-drum', 5.6, (cue) => {
+      interaction(cue(0.07), ...story('capitalDrum', 'turn'))
+      interaction(cue(1.78), ...story('capitalDrum', 'lift'))
+      interaction(cue(2.51), ...story('capitalDrum', 'replay'))
+      interaction(cue(3.73), ...story('capitalDrum', 'extend'))
+    })
+    const records = await offline('summit-records', 5.4, (cue) => {
+      const journey = { relays: ['salt', 'grove'] }
+      interaction(cue(0.08), ...story('summitRecords', 'replay', { journey }))
+      interaction(cue(2), ...story('summitRecords', 'play', { journey }))
+      interaction(cue(3.2), ...story('summitRecords', 'grove', { journey }, { chorusRecords: true }))
+    })
+    stats.records = [0.3, 1, 2.81, 4.01].map((t) => rms(records.subarray(t * rate, (t + 0.15) * rate)))
+    const [deep, shallow, gap, reply] = stats.records
+    check(deep > 0.001 && shallow > 0.001 && reply > 0.001 && gap < reply / 10, '旧鼓和地方补拍')
     await offline('finale', 8, (cue) => {
       interaction(cue(0.07), ...story('summitRecords', 'play', { journey: { relays: ['grove', 'harbor'] } }))
       interaction(cue(1.46), ...story('summitAnswer', 'send'))
@@ -284,6 +322,13 @@ try {
       check(alive.size === 0 && heard() === 0, name + ' 残响 ' + JSON.stringify(stats[name]))
     }
     await silent('exit')
+    const signal = story('saltRelay', 'gap3', { journey: { relays: ['grove'] } })
+    const prior = starts.length
+    api.playInteraction(...signal)
+    api.playInteraction(...structuredClone(signal))
+    check(starts.length === prior + 3, '林海来信应只有三声高低铃')
+    api.playInteraction(signal[1], { ...signal[1], version: 3, panel: null }, { type: 'close' })
+    await silent('relayClosed')
     const step = () => footfall({ kind: 'land', foot: 'both', surface: 'wood', variant: 'hero' })
     update(0)
     step()

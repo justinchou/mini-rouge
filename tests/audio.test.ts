@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { advance, initialState } from '../server/engine'
+import { actor } from '../server/party'
 import type { Action, BattleEvent, GameState, MapId } from '../shared/game'
 import { MAPS } from '../shared/game'
 import { FIGHTS } from '../shared/balance'
 import { defenses } from '../shared/combat'
+import { REGIONS, type Region } from '../shared/journey'
+import { homes } from '../shared/lands/salt'
+import { posts } from '../shared/lands/summit'
 import { ROOM_IDS, roomMap } from '../shared/rooms'
 import { distanceGain, environment } from '../src/audio/ambience'
 import { bodies, gestures, perform } from '../src/audio/combat'
@@ -213,6 +217,194 @@ test('北岭发送空二与空三，对岸空四可重放，补四与约信号�
   assert.deepEqual(times('replay'), [36, 290, 544])
   assert.deepEqual(times('beat4'), [36, 290, 544, 798])
   assert.deepEqual(times('signal'), [290, 544, 798])
+})
+
+function party(map: MapId) {
+  const s = initialState()
+  s.party.push(actor('ranger'), actor('mage'), actor('healer'))
+  s.map = map
+  s.flags.ridgeOpen = true
+  s.journey = { visited: [map], nodes: [], regions: [], choices: {}, relays: [] }
+  return s
+}
+
+const materials = (cues: Parameters<Play>[]) => cues.map(([name]) => name)
+
+function investigation(map: MapId) {
+  const s = party(map)
+  s.legacy = { endings: ['tide'], nodes: {}, keepsakes: [], epilogues: {} }
+  s.journey = {
+    ...s.journey!,
+    regions: ['grove', 'salt'],
+    choices: { grove: 'post', salt: 'station' },
+    story: 'tide',
+    score: true,
+    evidence: true
+  }
+  return s
+}
+
+test('白盐原六家在挂牌时回响，错牌滑回，最后一家绷紧全绳，回访不重挂', () => {
+  const s = party('salt')
+  s.flags.saltSpoon = true
+  const signs = ['锅', '蹄', '针', '灯', '果', '轮']
+  const sounds = ['iron', 'boot', 'pin', 'glass', 'leaves', 'wood']
+  for (const i of [5, 2, 1, 3, 0, 4]) {
+    const id = homes[i]
+    assert.deepEqual(open(s, id), [])
+    if (i === 5) {
+      assert.deepEqual(materials(choose(s, '锅')), ['cord', 'cord', 'cloth'])
+      assert.ok(!s.flags[id])
+    }
+    const cues = materials(choose(s, signs[i]))
+    assert.ok(s.flags[id])
+    assert.deepEqual(cues.slice(0, 3), ['cord', 'wood', sounds[i]])
+    assert.equal(cues.includes('twang'), i === 4)
+    assert.deepEqual(act(s, { type: 'next' }), [])
+    assert.deepEqual(open(s, id), [])
+    act(s, { type: 'next' })
+  }
+  open(s, 'saltRope')
+  assert.deepEqual(materials(choose(s, 'pull')), ['cord', 'twang'])
+  assert.deepEqual(materials(choose(s, 'turn')), ['paper'])
+  assert.deepEqual(materials(choose(s, 'two')), ['cord'])
+  act(s, { type: 'close' })
+  assert.deepEqual(materials(open(s, 'saltShoes')), ['grit'])
+  assert.deepEqual(materials(choose(s, 'heel')), ['grit', 'pin'])
+  assert.deepEqual(materials(choose(s, 'front')), ['boot', 'grit'])
+  assert.deepEqual(materials(choose(s, 'back')), ['boot', 'grit', 'leaves'])
+  act(s, { type: 'next' })
+  assert.deepEqual(open(s, 'saltShoes'), [])
+})
+
+test('外堤两条船同时补上所选暗格，异地首棒不能覆盖船灯', () => {
+  const s = party('harbor')
+  s.flags.harborManifest = true
+  s.journey!.relays = ['grove']
+  open(s, 'harborDike')
+  choose(s, 'left')
+  choose(s, 'right')
+  assert.deepEqual(materials(choose(s, 'slant')), ['wood', 'pin', 'pin', 'wood', 'wood'])
+  choose(s, 'again')
+  assert.deepEqual(materials(choose(s, 'gap4')), ['wood', 'wood', 'wood', 'pin', 'pin'])
+})
+
+test('旧室对齐读头、定零、装入九号槽、按舌与转鼓保留各自的物件声', () => {
+  const marks = ['nw', 'zero', 'nine', 'inside', 'round'].map((k) => materials(chapter('capitalOld', k)))
+  assert.deepEqual(marks[0], ['paper', 'pin'])
+  assert.ok(marks[1].includes('drum'))
+  assert.deepEqual(marks[2], ['scrape', 'iron'])
+  assert.deepEqual(marks[3], ['hinge', 'pin'])
+  assert.ok(marks[4].includes('cog') && marks[4].includes('drum'))
+})
+
+test('王城抬轮后盖印消失，多转两格与再演示都能听见完整呼吸', () => {
+  const s = investigation('capital')
+  s.flags.capitalLadder = true
+  open(s, 'capitalOld')
+  assert.deepEqual(materials(choose(s, 'rod')), ['pin', 'drum', 'twang', 'sigh'])
+  assert.deepEqual(materials(choose(s, 'long')), ['pin', 'drum', 'twang'])
+  assert.deepEqual(materials(choose(s, 'short')), ['pin', 'twang', 'sigh'])
+  assert.deepEqual(materials(choose(s, 'rod')), ['pin', 'twang', 'sigh'])
+  assert.deepEqual(materials(choose(s, 'wall')), ['pin', 'sigh'])
+  act(s, { type: 'next' })
+  open(s, 'capitalDrum')
+  const masked = materials(choose(s, 'turn'))
+  assert.ok(masked.includes('drum') && !masked.includes('risingBreath'))
+  choose(s, 'lift')
+  const replay = materials(choose(s, 'replay'))
+  assert.ok(!replay.includes('drum') && !replay.includes('risingBreath'))
+  const unmasked = choose(s, 'extend')
+  assert.ok(materials(unmasked).includes('risingBreath'))
+  const breaths = unmasked.filter(([m]) => m === 'sigh')
+  assert.equal(breaths.length, 2)
+  assert.ok(breaths[0][1] > breaths[1][1] && breaths[0][3]! < breaths[1][3]!)
+  choose(s, 'press')
+  assert.deepEqual(materials(choose(s, 'same')), ['scrape'])
+  assert.deepEqual(choose(s, 'show'), unmasked)
+  assert.deepEqual(materials(choose(s, 'answer')), ['weight', 'weight'])
+})
+
+test('盐原接林海来信，点错不补拍，放手送出时仅第三格补入铜针', () => {
+  const s = investigation('salt')
+  s.journey!.record = true
+  s.journey!.relays = ['grove']
+  s.puzzle.relaySaltCloth = 3
+  for (const step of ['Start', 'Clip', 'Thread', 'Line', 'Echo', 'Hook']) s.flags['relaySalt' + step] = true
+  open(s, 'saltRelay')
+  for (const k of ['gap1', 'gap2', 'gap4']) assert.deepEqual(materials(choose(s, k)), ['scrape'])
+  const letter = choose(s, 'gap3')
+  assert.deepEqual(
+    letter.map(([, , , t]) => t),
+    [0, 0.27, 0.81]
+  )
+  assert.deepEqual(materials(choose(s, 'release')), ['bell', 'bell', 'pin', 'bell'])
+  act(s, { type: 'next' })
+  assert.deepEqual(open(s, 'saltRelay'), [])
+})
+
+function terrace(a: Region, b: Region) {
+  const s = party('summit')
+  s.journey = {
+    ...s.journey!,
+    regions: [a, b],
+    relays: [a, b],
+    choices: { harbor: 'shore', grove: 'post', salt: 'station' },
+    story: 'watch',
+    core: 'ferry',
+    finale: 'chorus'
+  }
+  for (const id of ['summitRoll', 'summitJoint', ...posts[a], ...posts[b]]) s.flags[id] = true
+  return s
+}
+
+test('旧室露台按重听前的步骤选声，六种来信组合都保留首棒空格和第二棒的原物件', () => {
+  const drum = chapter('capitalDrum', 'extend')
+  const reply = { harbor: 'wood', grove: 'bell', salt: 'pin' }
+  for (const a of REGIONS) {
+    for (const b of REGIONS) {
+      if (a === b) continue
+      const s = terrace(a, b)
+      const slot = REGIONS.indexOf(a) + 2
+      assert.deepEqual(open(s, 'summitRecords'), [])
+      assert.deepEqual(choose(s, 'replay'), drum)
+      const first = choose(s, 'play')
+      assert.deepEqual(
+        first.map(([, , , t]) => t),
+        [1, 2, 3, 4].filter((i) => i !== slot).map((i) => 0.27 * (i - 1))
+      )
+      assert.deepEqual(materials(choose(s, 'gap1')), ['scrape'])
+      assert.deepEqual(choose(s, 'replay'), first)
+      choose(s, 'play')
+      assert.deepEqual(choose(s, 'gap' + slot), first)
+      assert.deepEqual(choose(s, 'replay'), first)
+      assert.deepEqual(choose(s, 'replay'), drum)
+      choose(s, 'play')
+      choose(s, 'gap' + slot)
+      assert.deepEqual(materials(choose(s, a)), ['scrape'])
+      const joined = choose(s, b)
+      assert.ok(s.flags.chorusRecords)
+      assert.deepEqual(
+        joined.filter(([, , , , pan]) => pan! < 0),
+        first
+      )
+      assert.equal(joined[slot - 1][0], reply[b])
+      assert.equal(joined[slot - 1][3], (slot - 1) * 0.27)
+      assert.ok(joined[slot - 1][4]! > 0)
+      assert.deepEqual(act(s, { type: 'next' }), [])
+    }
+  }
+})
+
+test('检修桌试装不抢铆死声，借帐布、查看三处活板各有触感，预览保持安静', () => {
+  assert.deepEqual(materials(chapter('capitalDesk', 'ferry')), ['cog', 'wood'])
+  assert.deepEqual(materials(chapter('capitalDesk', 'relay')), ['cog', 'pin'])
+  assert.deepEqual(materials(chapter('saltCart', 'borrow')), ['cloth', 'wood'])
+  assert.deepEqual(materials(chapter('saltShuo', 'borrow')), ['cloth'])
+  assert.deepEqual(materials(chapter('seabedSea', 'look')), ['hinge'])
+  assert.deepEqual(materials(chapter('seabedGate', 'look')), ['iron'])
+  assert.deepEqual(materials(chapter('seabedValve', 'look')), ['pin'])
+  assert.deepEqual(chapter('capitalBook', 'preview'), [])
 })
 
 test('三地、王城和终章接触点独立，盖信与试盖日历分开，万家等候后才有应答', () => {
