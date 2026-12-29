@@ -1,0 +1,59 @@
+{
+  "version": 0,
+  "map": "church",
+  "entry": "churchBack",
+  "position": null,
+  "party": [
+    {
+      "id": "hero",
+      "name": "雷恩",
+      "job": "勇者",
+      "level": 3,
+      "xp": 16,
+      "nextXp": 45,
+      "hp": 88,
+      "mp": 16,
+      "maxHp": 88,
+      "maxMp": 16,
+      "atk": 22,
+      "def": 5,
+      "weapon": null,
+      "armor": null
+    },
+    {
+      "id": "ranger",
+      "name": "诺尔",
+      "job": "游侠",
+      "level": 3,
+      "xp": 16,
+      "nextXp": 45,
+      "hp": 74,
+      "mp": 18,
+      "maxHp": 74,
+      "maxMp": 18,
+      "atk": 23,
+      "def": 4,
+      "weapon": null,
+      "armor": null
+    }
+  ],
+  "items": { "herb": 6, "tea": 1 },
+  "gold": 68,
+  "flags": {
+    "elder": true,
+    "seal": true,
+    "hero_power": true,
+    "gate": true,
+    "net": true,
+    "ranger_power": true,
+    "tracks": true,
+    "wolf": true,
+    "boar": true,
+    "bridge": true
+  },
+  "puzzle": { "seal": 3, "net": 3 },
+  "battle": null,
+  "panel": null,
+  "completed": false,
+  "plays": 1
+}
