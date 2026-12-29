@@ -1,0 +1,86 @@
+# 各次验证由 scripts/verify.sh 指定独立项目，不连接常驻数据库，不发布端口。
+x-node: &node
+  build:
+    context: .
+    target: dependencies
+  working_dir: /app
+  volumes:
+    - .:/app:ro
+    - modules:/app/node_modules
+
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+      MYSQL_DATABASE: mini_rouge_test
+      MYSQL_USER: adventure_test
+      MYSQL_PASSWORD: ${VERIFY_PASSWORD:?Use scripts/verify.sh}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+      - --default-time-zone=+08:00
+      - --skip-log-bin
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ['CMD-SHELL', 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=tcp -u"$$MYSQL_USER" "$$MYSQL_DATABASE" -e "SELECT 1" >/dev/null']
+      interval: 2s
+      timeout: 4s
+      retries: 45
+  api:
+    <<: *node
+    command: npm run server
+    depends_on:
+      db:
+        condition: service_healthy
+    tmpfs:
+      - /app/dist
+    environment:
+      TZ: Asia/Shanghai
+      DB_HOST: db
+      DB_PORT: '3306'
+      DB_NAME: mini_rouge_test
+      DB_USER: adventure_test
+      DB_PASSWORD: ${VERIFY_PASSWORD:?Use scripts/verify.sh}
+    healthcheck:
+      test: ['CMD', 'node', '-e', 'fetch("http://127.0.0.1:3190/api/health").then(r => process.exit(r.ok ? 0 : 1))']
+      interval: 2s
+      timeout: 4s
+      retries: 30
+  web:
+    <<: *node
+    command: npm run dev
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+    healthcheck:
+      test: ['CMD', 'node', '-e', 'fetch("http://127.0.0.1:5190/").then(r => process.exit(r.ok ? 0 : 1))']
+      interval: 2s
+      timeout: 4s
+      retries: 30
+  browser:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: tests/browser.Dockerfile
+    image: ${VERIFY_BROWSER_IMAGE:?Use scripts/verify.sh}
+    working_dir: /app
+    volumes:
+      - .:/app:ro
+      - modules:/app/node_modules:ro
+    environment:
+      TZ: Asia/Shanghai
+      QA_LITE: ${QA_LITE:-0}
+      QA_MOBILE: ${QA_MOBILE:-0}
+    shm_size: 1gb
+    command: npm run test:browser
+
+networks:
+  default:
+    internal: true
+volumes:
+  modules:
