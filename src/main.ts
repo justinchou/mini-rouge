@@ -339,6 +339,7 @@ function enter(data: ApiResponse) {
 async function send(action: Action) {
   if (busy || !file || sync.busy) return
   const before = file.state
+  let outdoorHud: HTMLElement | null = null
   if (
     playing &&
     !before.flags.creating &&
@@ -384,6 +385,9 @@ async function send(action: Action) {
     }
     playInteraction(before, s, action)
     if (!before.room && s.room && action.type === 'interact') {
+      // 过门期间暂停输入，旧地图和工具栏也随室外场景收起。
+      outdoorHud = base.querySelector<HTMLElement>('.hud')
+      if (outdoorHud) outdoorHud.hidden = true
       stage.enterDoor(action.id)
       await new Promise((resolve) => window.setTimeout(resolve, 430))
       if (file !== reply) return
@@ -424,6 +428,7 @@ async function send(action: Action) {
   } catch (e) {
     notify(e instanceof Error ? e.message : '暂时无法完成操作')
   } finally {
+    if (outdoorHud?.isConnected) outdoorHud.hidden = false
     busy = false
     control()
   }

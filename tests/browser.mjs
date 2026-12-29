@@ -64,7 +64,7 @@ const startBrowser = () =>
     ],
     env: {
       ...process.env,
-      LP_NUM_THREADS: lite ? '1' : '2',
+      LP_NUM_THREADS: process.env.QA_THREADS || (lite ? '1' : '2'),
       LIBGL_ALWAYS_SOFTWARE: '1',
       EGL_PLATFORM: 'surfaceless'
     }
@@ -382,11 +382,27 @@ async function travel() {
 
 async function gotoPoint(id) {
   log('探访', id)
+  const room = state.room
   await click('atlas')
   // 站在门口时，地图和下层的就近交互按钮会同时指向这扇门。
   const pin = page.locator('.atlas-map [data-do="poi:' + id + '"]')
+  const outside = id.endsWith('Door') ? await page.locator('#ui .hud').elementHandle() : null
   const request = await response('action', () => press(pin), 'interact')
   assert.equal(request.postDataJSON().action.id, id)
+  if (outside) {
+    await page.waitForFunction((hud) => hud.hidden || !hud.isConnected, outside)
+    assert.ok(
+      await outside.evaluate(
+        (hud) => hud.hidden && !hud.querySelector('[data-do="atlas"]').getClientRects().length
+      ),
+      id + ' 进门时室外地图不应再响应点击'
+    )
+    await outside.dispose()
+  }
+  if (state.room !== room) {
+    const marker = state.room ? state.room + 'Exit' : room + 'Door'
+    await page.locator('#labels [data-point="' + marker + '"]').waitFor({ state: 'attached' })
+  }
 }
 async function visit(room, id) {
   await gotoPoint(room + 'Door')
@@ -595,6 +611,7 @@ try {
     if (id === 'toChurch') await transfer('second-route', '.hud')
   }
   await page.locator('.finale').waitFor()
+  await control('continue').waitFor()
   assert.equal(state.completed, true)
   assert.equal(encounters.size, mobile ? 7 : 10)
   assert.equal(state.party[0].name, player)
