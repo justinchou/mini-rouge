@@ -6,6 +6,10 @@ import { meet, respond, climb } from './paths'
 import { train, learn } from './runes'
 import { pointName, recruit, roleName } from '../shared/roles'
 import { enterRoomPoint, roomChoice } from './rooms'
+import { landHandler } from './lands'
+import { landReady } from '../shared/lands'
+import { STORY_MAP, storyUnlocked } from '../shared/journey'
+import { checkpoint, scorePanel, show, travel } from './journey'
 
 type Speech = [string, string, Panel['cue']?]
 
@@ -316,10 +320,6 @@ function stories(s: GameState): Record<string, Speech[]> {
   }
 }
 
-function show(s: GameState, id: string, title: string, text: string, other: Partial<Panel> = {}) {
-  s.panel = { kind: 'dialog', title, text, point: id, choices: [], step: 0, canClose: false, ...other }
-}
-
 function scene(s: GameState, id: string, step = 0, lines = stories(s)[id]) {
   const [speaker, text, cue] = lines[step]
   const last = step === lines.length - 1
@@ -349,6 +349,8 @@ const boxes: Record<string, [string, number]> = {
 }
 
 export function enter(s: GameState, id: string) {
+  const handler = landHandler(id)
+  if (handler) return handler.enter(s, id)
   if (enterRoomPoint(s, id)) return
   const f = s.flags
   const say = (title: string, t: string) => show(s, 'note', title, t)
@@ -365,9 +367,9 @@ export function enter(s: GameState, id: string) {
       )
     if (id === 'toTower' && s.party.length !== 4)
       return say('塔门上的刻字', '弓弦，雷声，祈愿，剑光。四位同行者才能一起推开塔门。')
-    s.entry = links[id]
-    s.map = POINTS[s.entry].map
-    s.position = null
+    const entry = links[id]
+    travel(s, POINTS[entry].map, entry)
+    if (id === 'toChurch' && !f.metHealer && !f.healer && !f.dawn) checkpoint(s, 'church')
     return
   }
   if (boxes[id]) {
@@ -383,7 +385,7 @@ export function enter(s: GameState, id: string) {
       if (!f.elder) return scene(s, id)
       return say(
         '村长',
-        s.completed ? '早安！好久没说这两个字了。' : '灯还亮着。要是累了，就回来喝一口井水。'
+        s.completed || f.dawn ? '早安！好久没说这两个字了。' : '灯还亮着。要是累了，就回来喝一口井水。'
       )
     case 'gate':
       if (!f.elder) return say('守门人', '村长正在找你。好像和晨钟有关。')
@@ -427,6 +429,18 @@ export function advancePanel(s: GameState, p: Panel, id: string) {
     if (p.point === 'dragon') scene(s, 'ending')
     return
   }
+  if (p.point === 'score') return scorePanel(s, id)
+  if (p.point === 'forestWhistle') {
+    s.flags.forestWhistle = true
+    return show(
+      s,
+      'note',
+      '巡林人的留言',
+      '「看见箭头的人往高处走。最后一个人到了，吹一声哨，我就回家。」\n箭尖朝着树冠。斜光落下来，露出一排从树根往上爬的小手印。'
+    )
+  }
+  const handler = landHandler(p.point)
+  if (handler) return handler.advancePanel(s, p, id)
   if (respond(s, p, id)) return
   if (p.point === 'training') return learn(s, p.step, id)
   if (p.point === 'stairs') return climb(s, p.step + 1, id)
@@ -485,6 +499,16 @@ function explore(s: GameState, id: string) {
     case 'mushroom':
       return once('像藏在草丛里的小星星。拿去给村口的提灯试试吧。', '', 'mushroom', 1)
     case 'stump':
+      if (s.journey?.keepsake === 'whistle' && f.net && !f.forestWhistle)
+        return show(
+          s,
+          'forestWhistle',
+          '树皮下的箭头',
+          '木哨的刻痕恰好嵌进树桩上的缺口。' +
+            roleName(s, recruit(s, 'net')) +
+            '拂去一层苔藓。「箭头朝天？我还以为这是片松叶。」',
+          { canClose: true, choices: [{ id: 'readMark', label: '沿着刻痕读出留言' }] }
+        )
       return once('弯下身探一探，树洞里藏着一只小小的急救包。', '树洞里好像住进了一对松鼠。', 'herb', 2)
     case 'mage':
       if (!f.metMage) return scene(s, 'metMage')
@@ -520,6 +544,14 @@ function explore(s: GameState, id: string) {
         )
       return scene(s, id)
     case 'hymn':
+      if (
+        (f.hymn || f.dawn) &&
+        s.party.length === 4 &&
+        s.journey?.story &&
+        storyUnlocked(s) &&
+        landReady(STORY_MAP[s.journey.story])
+      )
+        return scorePanel(s)
       if (!f.metHealer) return say('抖动的乐谱', '长椅下面有人在小声说话。')
       if (f.hymn) return say('《归巢》', '前四拍：星、月、月、星。')
       if (!f.ghost) return say('空空的谱架', '幽灯把乐谱藏起来了。去找它取回乐谱。')
