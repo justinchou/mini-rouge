@@ -39,7 +39,7 @@ const ordinary = (name: string, bpm: number, voice: Voice, pulse: Voice): Score 
   melody: journey,
   bass: [50, 46, 48, 45, 50, 43, 45, 50]
 })
-export const regional: Record<MapId, Score> = {
+export const regional = {
   village: ordinary('小麦与晨风', 144, 'reed', 'pizz'),
   forest: ordinary('林间追逐', 150, 'flute', 'strings'),
   mill: ordinary('追着水花跑', 142, 'mallet', 'pizz'),
@@ -155,6 +155,19 @@ export const home: Score = {
     [72, 0, 0, 0, 0, 0, -1, -1]
   ]
 }
+// 新地图沿用首章的五种配器。
+const arrangement: Record<MapId, Score> = {
+  ...regional,
+  ridge: regional.tower,
+  harbor: regional.mill,
+  grove: regional.forest,
+  salt: regional.village,
+  capital: regional.church,
+  summit: regional.tower,
+  outpost: regional.forest,
+  postroad: regional.village,
+  seabed: regional.mill
+}
 export function scoreFor(map: MapId, encounter?: string) {
-  return encounter ? (bosses[encounter] ?? regional[map]) : home
+  return encounter ? (bosses[encounter] ?? arrangement[map]) : home
 }
