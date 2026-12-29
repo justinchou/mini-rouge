@@ -142,8 +142,8 @@ export function lift(g: Garden, low: boolean, battle: boolean) {
   const b = g.land,
     key = low ? 'groveLow' : 'groveHigh'
   const z = battle ? (low ? -3.21 : -4.961) : low ? -3 : -5
-  const x = battle ? -3.69 : low ? -3 : -7
-  const height = (low ? 2.26 : 3.47) + (battle ? 0 : 0.16),
+  const x = battle ? (low ? 0.23 : -1.62) : low ? -3 : -7
+  const height = battle ? (low ? 2.94 : 3.47) : low ? 2.42 : 3.63,
     end = battle ? 3.69 : 5.79
   for (const side of [x, end]) {
     postBase(g, side, z, height)

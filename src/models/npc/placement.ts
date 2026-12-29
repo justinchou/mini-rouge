@@ -53,7 +53,7 @@ export function npcCast(s: GameState, points: readonly Mark[]): NpcPlace[] {
     }
     if (battle.id === 'groveRescue') {
       cables()
-      at('groveQing', -3.78, -2.86, { yaw: 0.992, move: 'Work' })
+      at('groveQing', -1.66, -2.86, { yaw: 0.992, move: 'Work' })
     }
     if (battle.id === 'harborTow')
       at('harborLan', -4.88, -2.49, { yaw: 1.164, move: battle.field?.lamp ? 'Signal' : 'Work' })
@@ -302,7 +302,7 @@ export function npcCast(s: GameState, points: readonly Mark[]): NpcPlace[] {
     else at('groveCoal', -4.123, -2.633, { point: 'groveLow', move: 'Sit', yaw: 0.385 })
     if (change) at('groveTao', 0, 0.204, { anchor: 'GroveLowSeat', move: 'Sit', yaw: 0.902, scale: 0.794 })
     else
-      at('groveTao', battle ? -5.14 : -1.957, battle ? -4.35 : -2.204, {
+      at('groveTao', battle ? -0.74 : -1.957, battle ? -3.48 : -2.204, {
         point: 'groveLoad',
         move: 'Work',
         yaw: 0.594

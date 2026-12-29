@@ -676,6 +676,8 @@ export const grove: Landscape = (g, mode, initial) => {
   glen(g)
   if (mode === 'battle') {
     battle(g, initial?.battle?.id)
+    if (initial?.battle?.id === 'groveRescue')
+      return { ...deck, cameraShot: () => shot([1.64, 3.42, 11.84], [0, 1.58, 0], 46) }
     return deck
   }
   roots(g)
