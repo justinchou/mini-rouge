@@ -2,7 +2,6 @@ import {
   ITEMS,
   skillsFor,
   type Enemy,
-  type Monster,
   type Role,
   type GameState,
   type Move,
@@ -12,103 +11,15 @@ import {
 import { check } from './errors'
 import { consume, reward, add, rest } from './party'
 import { battleOrder, canArrange, defaultFormation, frontCount } from '../shared/formation'
-
-type Mob = [Monster, string, number, number, number]
-type Fight = { name: string; hint: string; xp: number; gold: number; pack: Mob[] }
-
-const fights: Record<string, Fight> = {
-  gate: {
-    name: '村口的粮袋',
-    hint: '',
-    xp: 25,
-    gold: 18,
-    pack: [['rat', '偷粮鼠', 65, 0, 10]]
-  },
-  wolf: {
-    name: '月下狼影',
-    hint: '夜行狼擅长突袭，留意下一回合被盯上的队员。',
-    xp: 16,
-    gold: 18,
-    pack: [['wolf', '夜行狼', 161, 2, 16]]
-  },
-  boar: {
-    name: '吊桥守卫',
-    hint: '',
-    xp: 35,
-    gold: 22,
-    pack: [
-      ['boar', '铁鬃野猪', 195, 9, 17],
-      ['rat', '栗子鼠', 61, 1, 8]
-    ]
-  },
-  rat: {
-    name: '粮仓巡游',
-    hint: '集中攻击同一只，击倒后剩下的攻击会转向下一只。',
-    xp: 18,
-    gold: 21,
-    pack: [
-      ['rat', '白面鼠', 144, 3, 11],
-      ['rat', '黑麦鼠', 126, 2, 13]
-    ]
-  },
-  armor: {
-    name: '铜甲兽的执念',
-    hint: '铜甲反射剑光，先用破甲箭。野兽低头时会冲撞全队。',
-    xp: 48,
-    gold: 36,
-    pack: [
-      ['armor', '铜甲兽', 277, 13, 19],
-      ['rat', '麦穗鼠', 98, 2, 10]
-    ]
-  },
-  ghost: {
-    name: '烛光捉迷藏',
-    hint: '幽灯每隔几轮会爆发灵火，注意保留魔力。',
-    xp: 18,
-    gold: 21,
-    pack: [
-      ['ghost', '幽灯', 174, 2, 19],
-      ['ghost', '灯芯', 102, 0, 10]
-    ]
-  },
-  guard: {
-    name: '惊醒的守卫',
-    hint: '先用破甲箭削弱守卫的铜甲，再合力攻击。',
-    xp: 48,
-    gold: 36,
-    pack: [
-      ['guard', '铜像守卫', 272, 16, 19],
-      ['ghost', '幽灯', 89, 1, 11]
-    ]
-  },
-  watcher: {
-    name: '报时的钟灵',
-    hint: '当两只钟灵一起攻击时，掩护能替队友挡下大部分伤害。',
-    xp: 55,
-    gold: 39,
-    pack: [
-      ['watcher', '长针', 422, 8, 25],
-      ['watcher', '短针', 321, 5, 23]
-    ]
-  },
-  sentinel: {
-    name: '最后一道试炼',
-    hint: '守卫每次蓄力后都会全力攻击，及时用祈愿恢复生命。',
-    xp: 60,
-    gold: 50,
-    pack: [
-      ['sentinel', '铜卫长', 609, 21, 31],
-      ['watcher', '钟灵', 294, 3, 17]
-    ]
-  },
-  dragon: {
-    name: '听见你的声音',
-    hint: '救出幼龙！选中绳结与卡扣，先用穿绳箭和解扣电光。',
-    xp: 80,
-    gold: 77,
-    pack: [['dragon', '幼龙 · 束缚', 22, 0, 31]]
-  }
-}
+import {
+  FIGHTS as fights,
+  EXTRA_FIGHTS,
+  claimEncounter,
+  effectiveDefense,
+  type ExtraFightId
+} from '../shared/balance'
+import { field, Round } from './encounters/round'
+import { forecastEncounter, resolveEncounter, resultText } from './encounters'
 
 function targets(s: GameState, e: Enemy) {
   const order = battleOrder(s)
@@ -130,6 +41,7 @@ export function setFormation(s: GameState, order: Role[]) {
 
 function forecast(s: GameState) {
   const b = s.battle!
+  if (b.field) return forecastEncounter(s)
   const alive = s.party.filter((p) => p.hp > 0)
   b.enemies.forEach((e, i) => {
     e.charge = (b.round + 1 + i) % 3 === 0
@@ -150,7 +62,7 @@ function forecast(s: GameState) {
 
 export function begin(s: GameState, id: string) {
   const f = fights[id]
-  check(f && !s.flags[id], '该战斗已完成')
+  check(Object.hasOwn(fights, id) && !s.flags[id], '该战斗已完成')
   const enemies = f.pack.map(([kind, name, hp, armor], i): Enemy => ({
     id: id + i,
     kind,
@@ -164,6 +76,7 @@ export function begin(s: GameState, id: string) {
   }))
   s.panel = null
   s.battle = {
+    ...(Object.hasOwn(EXTRA_FIGHTS, id) ? { field: field(id as ExtraFightId) } : {}),
     formation: defaultFormation(s),
     id,
     name: f.name,
@@ -199,26 +112,34 @@ export function recover(s: GameState, retry: boolean) {
   if (retry) begin(s, b.id)
   else {
     rest(s)
-    s.map = 'village'
-    s.entry = ''
-    s.position = null
+    if (!b.field || s.map === 'ridge') {
+      s.map = 'village'
+      s.entry = ''
+      s.position = null
+    }
   }
 }
 
 function victory(s: GameState) {
   const b = s.battle!,
     f = fights[b.id]
-  const text = reward(s, f.xp, f.gold)
-  add(s, 'herb')
-  const recovered = ['wolf', 'rat', 'ghost'].includes(b.id)
-  if (recovered) rest(s)
-  s.flags[b.id] = true
+  let text: string
+  if (b.field) {
+    const loot = claimEncounter(s, b.id, reward, add)
+    text = resultText(b.id, true) + (loot ? '\n' + loot : '')
+  } else {
+    const recovered = ['wolf', 'rat', 'ghost'].includes(b.id)
+    text = reward(s, f.xp, f.gold) + '\n获得 回春草 ×1' + (recovered ? '，全队已恢复。' : '')
+    add(s, 'herb', f.herb)
+    if (recovered) rest(s)
+    s.flags[b.id] = true
+  }
   s.battle = null
   const ending = b.id === 'dragon'
   s.panel = {
     kind: 'victory',
     title: ending ? '束缚解开了' : f.name + ' · 胜利',
-    text: text + '\n获得 回春草 ×1' + (recovered ? '，全队已恢复。' : ''),
+    text,
     point: b.id,
     step: 0,
     canClose: false,
@@ -230,22 +151,34 @@ export function turn(s: GameState, moves: Move[]) {
   const b = s.battle
   check(b && !b.defeated, '战斗已经结束')
   const alive = battleOrder(s).filter((p) => p.hp > 0)
-  check(Array.isArray(moves) && moves.length === alive.length, '请为每位可行动的队员选择指令')
+  check(Array.isArray(moves) && moves.length <= alive.length, '请为每位可行动的队员选择指令')
   const stock = { ...s.items }
-  const orders = alive.map((a) => {
-    const move = moves.find((m) => m?.actor === a.id)
-    check(move, '请为每位可行动的队员选择指令')
-    const ability = skillsFor(s, a.id).find((k) => k.id === move.skill)
-    check(
-      ability && !ability.disabled && ability.targets.some((t) => t.id === move.target),
-      '该技能或目标不可用'
-    )
-    if (ITEMS[move.skill]?.slot === 'potion') {
-      check(stock[move.skill] > 0, '本轮选择的药品超过背包数量')
-      stock[move.skill]--
-    }
-    return { a, move, ability }
-  })
+  const occupied = new Set<Role>()
+  const orders = moves
+    .map((move) => {
+      const a = alive.find((a) => a.id === move?.actor)
+      check(a && !occupied.has(a.id), '该队员不能重复行动')
+      occupied.add(a.id)
+      const ability = skillsFor(s, a.id).find((k) => k.id === move.skill)
+      check(
+        ability && !ability.disabled && ability.targets.some((t) => t.id === move.target),
+        '该技能或目标不可用'
+      )
+      if (ability.partner) {
+        check(
+          alive.some((p) => p.id === ability.partner) && !occupied.has(ability.partner),
+          '搭档无法协作或已行动'
+        )
+        occupied.add(ability.partner)
+      }
+      if (ITEMS[move.skill]?.slot === 'potion') {
+        check(stock[move.skill] > 0, '本轮选择的药品超过背包数量')
+        stock[move.skill]--
+      }
+      return { a, move, ability }
+    })
+    .sort((x, y) => alive.indexOf(x.a) - alive.indexOf(y.a))
+  check(occupied.size === alive.length, '请为每位可行动的队员选择指令')
   const events: BattleEvent[] = []
   const shields = new Set<string>()
   if (b.round === 1 && b.formation) s.lastFormation = b.formation.slice()
@@ -256,7 +189,17 @@ export function turn(s: GameState, moves: Move[]) {
     const friend = s.party.find((p) => p.id === target)
     const ev: BattleEvent = { actor: a.id, skill, target, kind: 'attack', hp: 0, mp: -ability.cost, text: '' }
     const prefix = a.name + ' · ' + ability.name
-    if (skill === 'guard' || skill === 'cover') {
+    if (ability.objective) {
+      const option = ability.targets.find((t) => t.id === target)!
+      ev.object = target
+      ev.target = b.enemies.some((e) => e.id === target) ? target : a.id
+      ev.partner = ability.partner
+      ev.kind = 'guard'
+      const mate = s.party.find((p) => p.id === ability.partner)
+      ev.text =
+        (mate ? a.name + '与' + mate.name + ' · ' + ability.name : prefix) +
+        (ability.name !== option.name ? ' · ' + option.name : '')
+    } else if (skill === 'guard' || skill === 'cover') {
       if (skill === 'cover') cover = a
       shields.add(a.id)
       if (skill === 'guard') ev.mp = Math.min(4, a.maxMp - a.mp)
@@ -289,7 +232,8 @@ export function turn(s: GameState, moves: Move[]) {
       b.enemies[0].hp = b.rope + b.lock
       ev.text = prefix + '　' + (part === 'lock' ? '卡扣' : '绳结') + (b[part] ? ' −' + n : ' 已解开')
     } else {
-      const e = b.enemies.find((e) => e.id === target && e.hp > 0) ?? b.enemies.find((e) => e.hp > 0)!
+      const e = b.enemies.find((e) => e.id === target && e.hp > 0) ?? b.enemies.find((e) => e.hp > 0)
+      if (!e) continue
       ev.target = e.id
       const magic = skill === 'lightning' || skill === 'glow'
       const skilled = a.level >= 4
@@ -304,7 +248,12 @@ export function turn(s: GameState, moves: Move[]) {
       ev.armorAfter = e.armor
       const def =
         magic || (skill === 'arrow' && skilled) ? 0 : skill === 'slash' ? Math.floor(e.armor / 2) : e.armor
-      const n = Math.min(e.hp, Math.max(2, Math.round(a.atk * mult) - def))
+      let n = Math.max(2, Math.round(a.atk * mult) - def)
+      if (skill === 'attack' && b.field?.paper) {
+        n = Math.floor(n / 2)
+        b.field.paper = false
+      }
+      n = Math.min(e.hp, n)
       e.hp -= n
       ev.fell = !e.hp
       ev.hp = -n
@@ -314,20 +263,21 @@ export function turn(s: GameState, moves: Move[]) {
     }
     a.mp += ev.mp
     events.push(ev)
-    if (!b.enemies.some((e) => e.hp > 0)) {
+    if (!b.field && !b.enemies.some((e) => e.hp > 0)) {
       victory(s)
       return events
     }
   }
-  for (const [i, e] of b.enemies.entries()) {
-    if (e.hp <= 0) continue
-    const power = fights[b.id].pack[i][4]
+  const strike = (e: Enemy, skill: string) => {
+    if (e.hp <= 0) return
+    const power = fights[b.id].pack[b.enemies.indexOf(e)][4]
+    if (!power) return
     const attack = (victim: Actor) => {
       if (victim.hp === 0) return
       const a = cover && cover.hp > 0 ? cover : victim
       const rate = shields.has(a.id) ? 0.32 : 1
       const raw = power * (e.charge ? (e.target === 'all' ? 1.3 : 1.85) : 1)
-      const n = Math.min(a.hp, Math.max(1, Math.round((raw - a.def) * rate)))
+      const n = Math.min(a.hp, Math.max(1, Math.round((raw - effectiveDefense(a, shields.has(a.id))) * rate)))
       a.hp -= n
       events.push({
         actor: e.id,
@@ -337,14 +287,14 @@ export function turn(s: GameState, moves: Move[]) {
         guarded: shields.has(a.id),
         covered: a !== victim,
         fell: !a.hp,
-        skill: e.charge ? 'charge' : 'hit',
+        skill,
         kind: 'attack',
         hp: -n,
         mp: 0,
         text:
           e.name +
           ' · ' +
-          (e.charge ? '重击' : '攻击') +
+          (b.field ? e.intent : e.charge ? '重击' : '攻击') +
           '　' +
           a.name +
           (a !== victim ? ' 掩护' + victim.name : shields.has(a.id) ? ' 格挡' : '') +
@@ -358,7 +308,24 @@ export function turn(s: GameState, moves: Move[]) {
       if (victim) attack(victim)
     }
   }
-  b.defeated = !s.party.some((p) => p.hp > 0)
+  let won = false
+  if (b.field)
+    won = resolveEncounter(
+      new Round(
+        s,
+        orders.map((o) => o.move),
+        events,
+        strike
+      )
+    )
+  else for (const e of b.enemies) strike(e, e.charge ? 'charge' : 'hit')
+  const f = b.field
+  b.defeated = !s.party.some((p) => p.hp > 0) || !!(f?.limit && f.misses >= f.limit)
+  if (b.defeated && f) b.hint = resultText(b.id, false)
+  if (won && !b.defeated) {
+    victory(s)
+    return events
+  }
   if (!b.defeated) {
     b.round++
     forecast(s)

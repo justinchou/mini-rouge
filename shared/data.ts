@@ -1,3 +1,5 @@
+import { skillCost } from './balance'
+import { extraSkills } from './combat'
 import type { GameState, Item, Landmark, MapId, Monster, Role, Skill } from './game'
 import { pointName, recruit, roleName } from './roles'
 import { ROOM_POINTS, roomVisible, roomObjective, mailQuest } from './rooms'
@@ -254,12 +256,13 @@ export function skillsFor(s: GameState, actor: Role): Skill[] {
   const a = s.party.find((p) => p.id === actor),
     b = s.battle
   if (!b || b.defeated || !a || a.hp <= 0) return []
-  const enemies = b.enemies.filter((e) => e.hp > 0).map(({ id, name }) => ({ id, name }))
+  const enemies = b.enemies.filter((e) => e.hp > 0 && !b.field?.ally).map(({ id, name }) => ({ id, name }))
   const mates = s.party.map(({ id, name }) => ({ id, name }))
   const me = [{ id: actor, name: a.name }]
-  const list: Skill[] = []
+  const list: Skill[] = extraSkills(s, actor)
   function skill(id: string, name: string, cost: number, description: string, targets: Skill['targets']) {
     if (!targets.length) return
+    cost = skillCost(a!, id, cost)
     list.push({ id, name, cost, description, targets, ...(a!.mp < cost ? { disabled: '魔力不足' } : {}) })
   }
   if (b.id === 'dragon') {

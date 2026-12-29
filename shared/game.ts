@@ -1,3 +1,5 @@
+import type { Field } from './combat'
+import type { ExtraMonster } from './balance'
 import type { Journey, Legacy, Replay } from './journey'
 import type { LandId } from './lands'
 import type { RoomId } from './rooms'
@@ -6,7 +8,7 @@ import type { RoomId } from './rooms'
 export type MapId = LandId | 'village' | 'forest' | 'mill' | 'church' | 'tower'
 export type Role = 'hero' | 'ranger' | 'mage' | 'healer'
 export type Monster =
-  'boar' | 'wolf' | 'armor' | 'rat' | 'guard' | 'ghost' | 'watcher' | 'sentinel' | 'dragon'
+  ExtraMonster | 'boar' | 'wolf' | 'armor' | 'rat' | 'guard' | 'ghost' | 'watcher' | 'sentinel' | 'dragon'
 export type Pos = { x: number; z: number }
 export type Actor = {
   id: Role
@@ -25,6 +27,7 @@ export type Actor = {
   armor: string | null
 }
 export type Enemy = {
+  aimName?: string
   id: string
   kind: Monster
   name: string
@@ -36,6 +39,7 @@ export type Enemy = {
   armor: number
 }
 export type Battle = {
+  field?: Field
   // 老存档中正在进行的战斗保留原有顺序和目标。
   formation?: Role[]
   id: string
@@ -51,6 +55,7 @@ export type Battle = {
 }
 export type Move = { actor: Role; skill: string; target: string }
 export type Skill = {
+  objective?: boolean
   partner?: Role
   id: string
   name: string
@@ -105,6 +110,8 @@ export type Action = (
   | { type: 'close' | 'next' | 'renameLater' | 'retry' | 'retreat' | 'save' }
 ) & { position?: Pos }
 export type BattleEvent = {
+  partner?: Role
+  object?: string
   aim?: string
   group?: string
   guarded?: boolean
