@@ -17,12 +17,14 @@ RUN npm run build && find dist -type f \( -name '*.js' -o -name '*.css' -o -name
 FROM node:22-alpine AS api
 WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules
-COPY package.json ./
+COPY package.json LICENSE ./
 COPY server ./server
 COPY shared ./shared
+COPY public/THIRD-PARTY-NOTICES.txt ./public/
 USER node
 CMD ["node", "--import", "tsx", "server/index.ts"]
 
 FROM nginx:alpine AS web
 COPY deploy/nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /app/dist/ /srv/game/
+COPY LICENSE /srv/game/
