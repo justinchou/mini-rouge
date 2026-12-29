@@ -68,6 +68,16 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' })
   await action('account').waitFor()
   await action('start').tap()
+  for (const visible of [false, true]) {
+    await action('pause').tap()
+    await action('markers').tap()
+    await page.keyboard.press('Escape')
+    await page.waitForFunction((show) => document.querySelector('#labels').hidden !== show, visible)
+    assert.equal(await action('lead').count(), Number(visible))
+    assert.equal(await page.evaluate(() => localStorage.getItem('markers')), String(Number(visible)))
+    if (!visible) await photo('landmarks-off')
+  }
+  console.log('路标关闭、恢复、设置持久化')
   await layer('bag', 'bag')
   await layer('atlas', 'atlas')
   // 暂用村庄地图验证跨章节指令，不用于场景验收。

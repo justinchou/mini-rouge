@@ -249,11 +249,11 @@ export function nearby(id: string, s?: GameState) {
     ? button('poi:' + id, (s ? pointName(s, id) : POINTS[id].name) + ' <kbd>E</kbd>', actionIcon(id), 'gold')
     : ''
 }
-export function hud(s: GameState, near: string) {
+export function hud(s: GameState, near: string, markers: boolean) {
   const q = objective(s)
   return `<div class="hud">
  <div class="leftTop"><div class="zone">${icon('compass', 23)}<b>${s.room ? ROOM_NAMES[s.room] : MAPS[s.map]}</b><i></i>${purse(s)}</div>
- <button class="goal" data-do="lead">${icon('flag', 16)}<span>${q.text}</span>${icon('next', 15)}</button></div>
+ ${markers && q.ids.length ? `<button class="goal" data-do="lead">${icon('flag', 16)}<span>${esc(q.text)}</span>${icon('next', 15)}</button>` : ''}</div>
  <div class="tools top">${round('journal', 'scroll', '任务手册 J')}${round('atlas', 'map', '区域地图 M')}${round('bag', 'bag', '背包 B')}${round('pause', 'menu', '游戏菜单')}</div>
  <div class="party">${s.party.map((a) => `<button data-do="bag:${a.id}" class="friend ${!a.hp ? 'down' : ''}">${badge(a.id)}${meter(a)}</button>`).join('')}</div>
  <div class="keys">移动 <kbd>W A S D</kbd> 　交互 <kbd>E</kbd></div>
@@ -284,13 +284,14 @@ export function journal(s: GameState) {
  `
   )
 }
-export function pause(data: { username: string; state: GameState }, playing: boolean) {
+export function pause(data: { username: string; state: GameState }, playing: boolean, markers: boolean) {
   const s = data.state
   const settings = playing
     ? button('sound', muted ? '开启声音' : '关闭声音', muted ? 'mute' : 'sound') +
       (document.fullscreenEnabled ? button('full', '切换全屏', 'full') : '') +
       button('score', scoreOff ? '开启配乐' : '关闭配乐', 'bell') +
       button('effects', effectsOff ? '开启音效' : '关闭音效', 'sound') +
+      button('markers', markers ? '隐藏路标' : '显示路标', markers ? 'noeye' : 'eye') +
       button('help', '玩法指南', 'book') +
       button('home', '返回标题', 'home')
     : ''

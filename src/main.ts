@@ -148,7 +148,7 @@ function renderLayer() {
     switch (popup) {
       case 'pause':
       case 'account':
-        layer.innerHTML = ui.pause(file, playing)
+        layer.innerHTML = ui.pause(file, playing, stage.markers)
         break
       case 'bag':
         layer.innerHTML = ui.bag(s, role)
@@ -250,7 +250,7 @@ function render(last = '') {
   } else if (s.journey?.ending) base.innerHTML = volume(s, s.journey.ending, endingPage)
   else if (s.panel) base.innerHTML = ui.dialogue(s, last)
   else if (s.completed) base.innerHTML = ui.finish(s)
-  else base.innerHTML = ui.hud(s, stage.nearest)
+  else base.innerHTML = ui.hud(s, stage.nearest, stage.markers)
   renderLayer()
   control()
 }
@@ -480,6 +480,12 @@ async function act(command: string) {
         notify('浏览器未允许全屏')
       }
       render()
+      return
+    case 'markers':
+      stage.markers = !stage.markers
+      localStorage.setItem('markers', stage.markers ? '1' : '0')
+      render()
+      layer.querySelector<HTMLButtonElement>('[data-do=markers]')?.focus()
       return
     case 'score':
     case 'effects':

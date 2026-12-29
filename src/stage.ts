@@ -61,6 +61,7 @@ export class Stage {
   private goal = markerMesh(0.34, 0xffda73)
   private playback?: BattlePlayback
   input = { x: 0, z: 0 }
+  markers = localStorage.getItem('markers') !== '0'
   canMove = false
   paused = false
   nearest = ''
@@ -490,7 +491,7 @@ export class Stage {
   private placeMarkers() {
     const w = innerWidth,
       h = innerHeight
-    this.labels.hidden = this.mode !== 'explore' || !this.canMove
+    this.labels.hidden = !this.markers || this.mode !== 'explore' || !this.canMove
     if (this.labels.hidden) return
     for (const { el, point, height } of this.marks) {
       const d = distance(this.position, point)
