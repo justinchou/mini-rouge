@@ -126,6 +126,7 @@ function victory(s: GameState) {
   let text: string
   if (b.field) {
     const loot = claimEncounter(s, b.id, reward, add)
+    if (b.id === 'groveRescue') s.puzzle.groveChime = b.field.chime ?? 0
     text = resultText(b.id, true) + (loot ? '\n' + loot : '')
   } else {
     const recovered = ['wolf', 'rat', 'ghost'].includes(b.id)
