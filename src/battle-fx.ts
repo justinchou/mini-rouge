@@ -2,6 +2,8 @@ import * as T from 'three'
 import type { BattleEvent } from '../shared/game'
 import type { Pawn } from './actor'
 import { softTexture } from './world/clay'
+import { tasks } from './motion/tasks'
+import { handTool } from './motion/tools'
 
 const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 const gold = 0xffcb68,
@@ -16,25 +18,21 @@ const tint = (a: Pawn) => (mage(a) ? blue : heal(a) ? sunlight : a.variant === '
 
 // 使用动态骨骼坐标。被挡下的一击锁定举盾者，救援则锁定钟上的实际部件。
 export function contact(e: BattleEvent, target: Pawn) {
+  if (e.skill === 'lever' && target.variant === 'riveter') return target.anchor('Lever1', 0.36, 0.495, 0.43)
   if (e.kind === 'rescue')
-    return e.target === 'rope'
-      ? target.anchor('Head', 0.43, 0.98, 0.82)
-      : target.anchor('Head', -0.45, 0.72, 0.93)
-  if (e.guarded && target.variant === 'hero') return target.anchor('GripL', 0, 0.078, 0.19)
+    return e.target === 'rope' ? target.anchor('KnotEnd') : target.anchor('ClaspTongue')
+  if (e.guarded && target.variant === 'hero') return target.anchor('ShieldFace')
   if (e.kind === 'item' || e.kind === 'heal')
     return target.position.clone().add(v(0, target.down ? 0.38 : 1, 0.1))
-  if (['boar', 'wolf', 'armor', 'rat'].includes(target.variant)) {
-    return target.anchor('Head', -0.19, 0.21, 0.71)
-  }
-  const height =
-    target.variant === 'rat' ? 0.73 : target.variant === 'guard' || target.variant === 'sentinel' ? 1.31 : 1
-  return target.position.clone().add(v(target.position.x < 0 ? 0.21 : -0.41, height, 0.14))
+  if (target.getObjectByName('Hit')) return target.anchor('Hit')
+  return target.anchor('Torso', 0, 0.342, 0.186)
 }
 function origin(a: Pawn, e: BattleEvent) {
   if (e.kind === 'item' || e.skill === 'untie') return a.anchor('GripR')
-  if (heal(a) || mage(a)) return a.anchor('GripL', 0.059, 0.8, 0.05)
-  if (a.variant === 'ranger') return a.anchor('GripL', 0, 0.02, 0.07)
-  if (a.variant === 'hero') return a.anchor('GripR', -0.31, 0.46, 0.64)
+  if (e.skill === 'spark') return a.anchor('Tip1R', 0, 0, 0.07)
+  if (a.getObjectByName('WeaponTip')) return a.anchor('WeaponTip')
+  if (a.getObjectByName('Tip')) return a.anchor('Tip')
+  if (a.variant === 'dragon') return a.anchor('Toe1R', 0, 0, 0.19)
   return a.position.clone().add(v(0, 1.27, 0.14))
 }
 function glow(color: number) {
@@ -50,6 +48,7 @@ function glow(color: number) {
 // 每招持有自己的特效和时间表。所有几何体、实例缓冲、材质在收势或跳过时统一释放。
 export class BattleFx {
   private root = new T.Group()
+  private phase = 0
   private tracks: ((phase: number) => void)[] = []
   constructor(scene: T.Scene) {
     this.root.name = 'BattleEffects'
@@ -64,6 +63,7 @@ export class BattleFx {
     })
   }
   frame(t: number) {
+    this.phase = t
     for (const update of this.tracks) update(t)
   }
   dispose() {
@@ -235,17 +235,111 @@ export class BattleFx {
       object.lookAt(at)
     })
   }
-  begin(e: BattleEvent, a: Pawn, target: Pawn, hit: number) {
+  private cord(
+    from: () => T.Vector3,
+    to: () => T.Vector3,
+    start: number,
+    end: number,
+    color: number,
+    light = false
+  ) {
+    const cord = new T.Mesh(
+      new T.CylinderGeometry(0.014, 0.018, 1, 8),
+      light ? glow(color) : new T.MeshStandardMaterial({ color })
+    )
+    const up = v(0, 1, 0)
+    this.during(cord, start, end, (p) => {
+      const a = from(),
+        b = to()
+      cord.position.copy(a).lerp(b, 0.5)
+      cord.scale.y = a.distanceTo(b)
+      cord.scale.x = cord.scale.z = Math.min(1, p * 7, (1 - p) * 6)
+      cord.quaternion.setFromUnitVectors(up, b.clone().sub(a).normalize())
+    })
+  }
+  private operation(e: BattleEvent, a: Pawn, target: Pawn, mate: Pawn | undefined, hit: number) {
+    const skill = e.skill,
+      tool = tasks[skill]?.[0]
+    const side = ['west', 'bow', 'early'].includes(e.object!)
+      ? -1
+      : ['east', 'stern', 'late', 'south'].includes(e.object!)
+        ? 1
+        : 0
+    const hand = () => a.anchor('GripR', 0, 0.018, 0.041)
+    const tip = () => a.anchor('WeaponTip')
+    const goal =
+      target === a
+        ? a.position
+            .clone()
+            .add(v(2.18, e.object === 'high' ? 1.4 : e.object === 'low' ? 0.33 : 0.79, side * 1.37))
+        : contact(e, target)
+    const color = tint(a)
+    if (skill === 'towArrow') {
+      this.projectile(a, e, goal, mint, true, hit)
+      this.cord(
+        () => a.anchor('Reel'),
+        () => tip().lerp(goal, T.MathUtils.smoothstep(this.phase, 0.36, hit)),
+        0.36,
+        0.91,
+        0xf1bf87
+      )
+      this.wave(goal, gold, hit, 0.95, 0.56)
+    } else if (tool === 'line' || tool === 'loop') {
+      this.cord(hand, () => goal, 0.14, 0.88, 0xe7b470)
+      this.cord(hand, () => a.anchor('GripL'), 0.14, 0.88, 0xcc8241)
+    }
+    if (tool && !['hand', 'line', 'staff'].includes(tool) && !(tool === 'shield' && a.variant === 'hero')) {
+      const prop = handTool(tool, e.object)
+      const grip = a.getObjectByName('GripR')!
+      this.during(prop, 0.02, 0.99, (p) => {
+        prop.scale.setScalar(Math.min(1, p * 8, (1 - p) * 8))
+        prop.position.copy(hand())
+        grip.getWorldQuaternion(prop.quaternion)
+      })
+    }
+    if (tool === 'lamp' || tool === 'bell') {
+      const glow = this.flare(tool === 'lamp' ? sunlight : silver)
+      this.during(glow, 0.28, 0.91, (p) => {
+        glow.position.copy(a.anchor('GripR', 0, -0.247, 0.04))
+        glow.scale.setScalar(0.81 * Math.sin(Math.PI * p))
+      })
+    }
+    if (skill === 'steady' && mate) {
+      const shield = () => a.anchor('ShieldFace')
+      this.cord(() => mate.anchor('GripR'), shield, 0.16, 0.88, 0xffc168)
+      this.cord(shield, () => goal, 0.17, 0.93, 0xf4bd7b)
+      this.wave(goal, gold, hit, 0.97, 0.52)
+    } else if (skill === 'mist' && mate) {
+      goal.y = 2.56
+      const crystal = () => mate.anchor('WeaponTip')
+      this.cord(tip, crystal, 0.13, 0.73, blue, true)
+      this.cord(crystal, () => goal, 0.36, 0.87, lilac, true)
+      this.cord(tip, () => goal, 0.36, 0.88, sunlight, true)
+      this.wave(goal, silver, hit, 0.98, 1.02)
+    } else if (tool === 'shield' || tool === 'hammer' || tool === 'plate') {
+      const center = a.position.clone().add(v(0.42, 0.087, 0))
+      this.wave(center, color, hit, 0.93, 0.61, true)
+    }
+  }
+  begin(e: BattleEvent, a: Pawn, target: Pawn, hit: number, mate?: Pawn) {
     const skill = e.skill,
       archer = a.variant === 'ranger'
     const at = contact(e, target),
       feet = target.position.clone().setY(0.105)
     const color = tint(a)
+    if (e.object) {
+      this.operation(e, a, target, mate, hit)
+      return
+    }
+    if (e.kind === 'miss') {
+      this.wave(at, e.guarded ? gold : blue, 0.27, 0.87, 0.83, false, true)
+      return
+    }
     if (e.kind === 'guard') {
       const shield = new T.Mesh(new T.TorusGeometry(0.36, 0.024, 5, 38), glow(color))
       shield.rotation.y = 1.31
       this.during(shield, 0.18, 0.99, (p) => {
-        if (a.variant === 'hero') shield.position.copy(a.anchor('GripL', 0, 0.08, 0.19))
+        if (a.variant === 'hero') shield.position.copy(a.anchor('ShieldFace'))
         else shield.position.copy(a.position).add(v(0.34, 0.86, 0))
         shield.scale.setScalar((0.24 + Math.min(1, p * 3)) * (a.variant === 'hero' ? 0.64 : 1.22))
         shield.material.opacity = Math.sin(Math.PI * p)
@@ -277,6 +371,30 @@ export class BattleFx {
             wave.scale.setScalar(0.2 + p)
           })
         }
+      } else if (
+        a.getObjectByName('Tip') &&
+        [
+          'bridgeGuard',
+          'echoShaft',
+          'driveBelt',
+          'craneArm',
+          'bellRig',
+          'tideGate',
+          'winchBuoy',
+          'sealKeeper',
+          'riveter',
+          'ferryWinch',
+          'replyDrum'
+        ].includes(a.variant)
+      ) {
+        this.cord(
+          () => origin(a, e),
+          () => origin(a, e).lerp(at, T.MathUtils.smoothstep(this.phase, 0.36, hit)),
+          0.36,
+          0.66,
+          0xffb263,
+          true
+        )
       } else if (e.skill === 'charge' || a.variant === 'wolf') {
         this.fragments(a.position.clone().setY(0.11), 0xdcb285, 0.24, 'dust', 1.21)
       }
@@ -287,6 +405,13 @@ export class BattleFx {
     } else if (skill === 'untie') {
       this.wave(at, e.target === 'rope' ? 0xff574b : gold, 0.24, hit, 0.34, false, true)
     } else if (archer) {
+      this.cord(
+        () => a.anchor('String'),
+        () => a.anchor('WeaponTip', 0, 0, 0.247),
+        0.16,
+        0.36,
+        0xeac696
+      )
       this.projectile(a, e, at, skill === 'shoot' ? mint : silver, true, hit)
     } else if (skill === 'prayer' || skill === 'glow') {
       this.wave(feet, skill === 'glow' ? gold : mint, 0.19, hit, 1.07, true, true)
@@ -296,6 +421,14 @@ export class BattleFx {
         this.bolt(at.clone().add(v(i * 0.38, 3 + 0.31 * i, i * 0.18)), at, hit + i * 0.016, 0.35)
       }
     } else if (skill === 'spark') {
+      this.cord(
+        () => origin(a, e),
+        () => origin(a, e).lerp(at, T.MathUtils.smoothstep(this.phase, 0.36, hit)),
+        0.36,
+        0.64,
+        lilac,
+        true
+      )
       for (let i = -1; i <= 1; i++)
         this.bolt(at.clone().add(v(0.33 * i, 0.45, 0.04)), at, hit + i * 0.022, 0.114)
     } else if (mage(a) || heal(a)) {
@@ -340,6 +473,10 @@ export class BattleFx {
     const feet = target.position.clone().setY(0.09)
     const kind = target.variant
     if (e.kind === 'guard') return
+    if (e.kind === 'miss') {
+      if (e.guarded) this.fragments(at, gold, t, 'sparks', 0.48)
+      return
+    }
     if (e.kind === 'rescue') {
       const rope = e.target === 'rope',
         color = rope ? 0xff5340 : gold
