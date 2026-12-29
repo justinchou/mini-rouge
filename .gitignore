@@ -1,6 +1,7 @@
 node_modules/
 dist/
 local-docs/
+/.mr-verify.lock/
 .env
 .env.*
 !.env.example

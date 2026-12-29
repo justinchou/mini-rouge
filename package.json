@@ -9,7 +9,7 @@
     "server": "tsx server/index.ts",
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
     "test:browser": "node tests/browser.mjs",
     "test:pressure": "node tests/pressure.mjs"
   },

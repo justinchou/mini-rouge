@@ -21,11 +21,12 @@ case "${DOCKER_HOST:-$socket}" in unix://*) ;; *) echo '请使用本机 Docker �
 project="mr-verify-$role-$$"
 label="label=com.docker.compose.project=$project"
 resources() {
-  docker ps -aq --filter "$label"
-  docker network ls -q --filter "$label"
+  docker ps -aq --filter "$label" || return 1
+  docker network ls -q --filter "$label" || return 1
   docker volume ls -q --filter "$label"
 }
-if [ -n "$(resources)" ]; then
+existing=$(resources)
+if [ -n "$existing" ]; then
   echo "同名项目已存在，保持原状 $project" >&2
   exit 1
 fi
@@ -40,27 +41,35 @@ compose() {
   docker compose -p "$project" -f compose.verify.yaml "$@"
 }
 mount_dirs=''
+lock=.mr-verify.lock
 cleanup() {
   status=$?
-  trap - EXIT INT TERM HUP
+  trap - EXIT
+  trap '' INT TERM HUP
   compose logs --no-color --tail 20 api web || true
   compose --profile test down --volumes --rmi local --remove-orphans || status=1
   if [ -z "${MR_BROWSER_IMAGE:-}" ] && docker image inspect "$VERIFY_BROWSER_IMAGE" >/dev/null 2>&1; then
     docker image rm "$VERIFY_BROWSER_IMAGE" || status=1
   fi
-  if [ -n "$(resources)" ]; then
-    echo "仍有临时资源，请检查 $project" >&2
-    status=1
-  else
-    echo "已核查 $project 无残留容器、网络或卷。"
+  if ! remaining=$(resources) || [ -n "$remaining" ]; then
+    echo "无法确认资源已清理，保留 $lock 和挂载点，请检查 $project" >&2
+    exit 1
   fi
+  echo "已核查 $project 无残留容器、网络或卷。"
   for path in $mount_dirs; do
     rmdir "$path" 2>/dev/null || true
   done
+  rm -f "$lock/project" && rmdir "$lock" || status=1
   exit "$status"
 }
+# 同一工作树的只读源码挂载共用子目录。持锁直到容器和本轮新建的空目录回收完毕。
+if ! mkdir "$lock" 2>/dev/null; then
+  echo "无法独占当前工作树，请检查 $lock/project 并等待上一轮清理完成。" >&2
+  exit 1
+fi
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
+printf '%s\n' "$project" > "$lock/project"
 
 # 源码只读挂载前需先准备子挂载点。只移除由本次创建且仍为空的目录。
 for path in dist node_modules local-docs; do
