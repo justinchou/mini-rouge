@@ -2,6 +2,14 @@
 #layer {
   z-index: 4;
 }
+#notice.show.compact {
+  top: var(--upper);
+  left: var(--edge);
+  translate: none;
+  padding: 0.35em 1em;
+  min-width: 0;
+  font-size: 0.87rem;
+}
 .finale.title {
   max-height: 95dvh;
   overflow-y: auto;
@@ -70,6 +78,8 @@
 }
 .strategic .opponents {
   top: var(--opponent-top, 96px);
+  width: max-content;
+  max-width: 68vw;
 }
 .strategic .enemybar {
   grid-template-columns: auto auto;
@@ -77,6 +87,11 @@
   align-items: baseline;
   padding: 0.48em 0.85em;
   font-size: 0.81em;
+}
+.strategic .enemybar b,
+.strategic .enemybar small {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .strategic .enemybar span {
   white-space: nowrap;
@@ -194,9 +209,34 @@
   }
   .strategic .opponents {
     width: 94%;
+    max-width: 94%;
     justify-content: center;
   }
   .strategic .enemybar {
     grid-template-columns: 1fr;
+  }
+}
+
+.hud .jump {
+  display: none;
+}
+@media (pointer: coarse), (max-width: 840px) {
+  .hud .jump {
+    display: grid;
+    position: absolute;
+    right: max(var(--edge), 4%);
+    bottom: 10%;
+    width: 54px;
+    height: 54px;
+    touch-action: none;
+  }
+  #near {
+    right: calc(max(var(--edge), 4%) + 64px);
+    max-width: 48%;
+    bottom: 10%;
+  }
+  #near button {
+    min-height: 54px;
+    white-space: normal;
   }
 }

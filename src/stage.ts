@@ -532,8 +532,10 @@ export class Stage {
         y = ((1 - pos.y) * h) / 2
       const kind = POINTS[point.id].kind
       const small = !current && this.nearest !== point.id && (kind === 'object' || kind === 'chest')
-      const half = small ? 14 : 12 + (el.ariaLabel?.length ?? 3) * (h < 500 ? 6 : 8)
-      const y0 = y - (small ? 26 : current ? 60 : 52)
+      const edge = current && y < 60
+      if (current) el.lastElementChild?.toggleAttribute('hidden', edge)
+      const half = small || edge ? 18 : 12 + (el.ariaLabel?.length ?? 3) * (h < 500 ? 6 : 8)
+      const y0 = y - (edge ? 37 : small ? 26 : current ? 60 : 52)
       el.hidden =
         x < half ||
         x > w - half ||

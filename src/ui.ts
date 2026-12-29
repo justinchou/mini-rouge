@@ -26,6 +26,7 @@ import {
   Check,
   House,
   ArrowUpRight,
+  ArrowUpFromLine,
   ShoppingBag,
   Eye,
   EyeOff,
@@ -112,6 +113,7 @@ const icons: Record<string, IconNode> = {
   check: Check,
   home: House,
   exit: ArrowUpRight,
+  jump: ArrowUpFromLine,
   shop: ShoppingBag,
   eye: Eye,
   noeye: EyeOff,
@@ -186,7 +188,7 @@ export function title(data?: { username: string; state: GameState }) {
    </div>
    <div class="title-actions">
     ${button('start', data ? (data.state.flags.creating ? '创建主角' : '继续冒险') : '开始冒险', 'sword', 'gold')}
-    ${data ? button('account', `<span class="save-label">${esc(data.username)} · ${MAPS[data.state.map]}</span>`, 'user', 'dark') : button('login', '读取存档', 'book', 'dark')}
+    ${data ? button('account', `<span class="save-label">${esc(data.username)} · ${zoneName(data.state)}</span>`, 'user', 'dark') : button('login', '读取存档', 'book', 'dark')}
     <button data-do="help" class="plain">${icon('help', 16)} 玩法指南</button>
    </div>
   </section>
@@ -218,7 +220,7 @@ export function manual() {
     'book',
     `<div class="guide">
  <h3>${icon('compass')} 寻找晨钟</h3><p>晨曦村已三天没有日出。先去村口广场找村长，追寻同伴与铜钟的下落。金色叹号标记当前目标。沿森林、磨坊、教堂寻找伙伴。村内与磨坊对岸的八栋房屋都可入内。</p>
- <h3>${icon('step')} 走近并交谈</h3><p>按 WASD 或方向键移动，按 E 或空格交互。手机可用左下摇杆移动。点地面行走，点路标或任务可自动走近。M 打开地图，J 查看手记，B 打开行囊。通车后从地图乘车回访。按 Esc 返回。</p>
+ <h3>${icon('step')} 走近并交谈</h3><p>按 WASD 或方向键移动，按住 Shift 奔跑，K 跳跃，E 或空格交互。手机轻推左下摇杆行走，推到底奔跑，用右下按钮跳跃。点地面行走，点路标或任务可自动走近。M 打开地图，J 查看手记，B 打开行囊。通车后从地图乘车回访。按 Esc 返回。</p>
  <h3>${icon('fight')} 并肩作战</h3><p>开战前可以交换两人站位。前排先行动，也更容易被近战攻击。第一轮确认行动后，阵型锁定到战斗结束。普通攻击恢复魔力，防御化解重击。全员就绪后确认行动。点队员可撤回指令。协作技占用两人，撤销时同时释放。点战况查看机关、上轮结果和行动目标。演出中按空格可跳过。</p>
  <h3>${icon('save')} 再会</h3><p>每回合自动存档。换设备时连接同一游戏服务，使用原账号登录即可续玩。离线时冒险暂停，重连后自动恢复。</p></div>`
   )
@@ -249,15 +251,22 @@ export function nearby(id: string, s?: GameState) {
     ? button('poi:' + id, (s ? pointName(s, id) : POINTS[id].name) + ' <kbd>E</kbd>', actionIcon(id), 'gold')
     : ''
 }
+export function zoneName(s: GameState) {
+  if (s.room) return ROOM_NAMES[s.room]
+  if (s.map === 'salt' && s.entry === 'saltLan') return POINTS.saltDoor.name
+  if (s.map === 'summit' && s.flags.summitVillage) return MAPS.village
+  return MAPS[s.map]
+}
 export function hud(s: GameState, near: string, markers: boolean) {
   const q = objective(s)
   return `<div class="hud">
- <div class="leftTop"><div class="zone">${icon('compass', 23)}<b>${s.room ? ROOM_NAMES[s.room] : MAPS[s.map]}</b><i></i>${purse(s)}</div>
+ <div class="leftTop"><div class="zone">${icon('compass', 23)}<b>${zoneName(s)}</b><i></i>${purse(s)}</div>
  ${markers && q.ids.length ? `<button class="goal" data-do="lead">${icon('flag', 16)}<span>${esc(q.text)}</span>${icon('next', 15)}</button>` : ''}</div>
  <div class="tools top">${round('journal', 'scroll', '任务手册 J')}${round('atlas', 'map', '区域地图 M')}${round('bag', 'bag', '背包 B')}${round('pause', 'menu', '游戏菜单')}</div>
  <div class="party">${s.party.map((a) => `<button data-do="bag:${a.id}" class="friend ${!a.hp ? 'down' : ''}">${badge(a.id)}${meter(a)}</button>`).join('')}</div>
- <div class="keys">移动 <kbd>W A S D</kbd> 　交互 <kbd>E</kbd></div>
+ <div class="keys">移动 <kbd>W A S D</kbd>　奔跑 <kbd>Shift</kbd>　跳跃 <kbd>K</kbd>　交互 <kbd>E</kbd></div>
  <div class="stick" id="stick"><i></i></div>
+ <button class="round jump" data-do="jump" aria-label="跳跃" title="跳跃 K">${icon('jump', 24)}</button>
  <div id="near">${nearby(near, s)}</div>
  <div class="synced">${icon('save', 15)} 已保存</div>
  </div>`
@@ -271,7 +280,7 @@ export function journal(s: GameState) {
   return windowBox(
     '旅途手记',
     'scroll',
-    `<h3>${location ? location + ' · ' : ''}${MAPS[s.map]}</h3>
+    `<h3>${location ? location + ' · ' : ''}${zoneName(s)}</h3>
     ${lead.ids.length ? '<p>' + esc(lead.text) + '</p><div class="pick">' + button('lead', '前往当前目标', 'compass', 'gold') + (church ? button('travel:church', '回教堂查看谱架', 'bell') : '') + '</div>' : ''}
     ${destination ? '<p>三路坡 · 正在追踪' + destination.name + '</p>' : ''}
     ${routeLog(s.journey)}
@@ -298,7 +307,7 @@ export function pause(data: { username: string; state: GameState }, playing: boo
   return windowBox(
     playing ? '游戏菜单' : '我的冒险',
     'user',
-    `<div class="profile">${badge(s.party[0].id)}<div><h3>${s.flags.creating ? esc(data.username) : esc(s.party[0].name) + ' · ' + s.party[0].job}</h3><p>${s.flags.creating ? '' : esc(data.username) + '　·　'}${s.room ? ROOM_NAMES[s.room] : MAPS[s.map]}　·　Lv.${s.party[0].level}　·　${s.party.length} 人</p></div></div>
+    `<div class="profile">${badge(s.party[0].id)}<div><h3>${s.flags.creating ? esc(data.username) : esc(s.party[0].name) + ' · ' + s.party[0].job}</h3><p>${s.flags.creating ? '' : esc(data.username) + '　·　'}${zoneName(s)}　·　Lv.${s.party[0].level}　·　${s.party.length} 人</p></div></div>
  <div class="menu">${button('back', playing ? '继续游戏' : '返回', 'next', 'gold')}${!s.flags.creating && !s.battle && !s.journey?.ending && (!s.panel || s.completed) ? button('rename', '修改主角名', 'feather') : ''}${adventureButtons(s)}${archive(s)}${settings}${button('logout', '退出账号', 'exit')}</div>`,
     'compact'
   )
@@ -480,7 +489,7 @@ export function combat(s: GameState, moves: Move[], skill: Skill | undefined, fa
     .filter((e) => e.hp > 0)
     .map(
       (e) =>
-        `<div class="enemybar"><div class="spread"><b>${e.name}</b><span>${dragon ? '绳结 ' + b.rope + ' · 卡扣 ' + b.lock : e.hp + ' / ' + e.maxHp}</span></div><progress value="${e.hp}" max="${e.maxHp}"></progress><small class="${e.charge ? 'charge' : ''}">${esc(e.intent.split(' · ')[0])} → ${aimedAt(s, e)}</small></div>`
+        `<div class="enemybar"><div class="spread"><b>${esc(e.name)}</b><span>${dragon ? '绳结 ' + b.rope + ' · 卡扣 ' + b.lock : e.hp + ' / ' + e.maxHp}</span></div><progress value="${e.hp}" max="${e.maxHp}"></progress><small class="${e.charge ? 'charge' : ''}">${esc(e.intent.split(' · ')[0])} → ${aimedAt(s, e)}</small></div>`
     )
     .join('')
   const order = battleOrder(s)

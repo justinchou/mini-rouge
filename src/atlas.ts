@@ -1,8 +1,7 @@
 import { MAPS, POINTS, objective, visible, type GameState, type Pos } from '../shared/game'
 import { destinations } from '../shared/journey'
 import { isLand, landReady } from '../shared/lands'
-import { actionIcon, button, esc, icon, windowBox } from './ui'
-import { ROOM_NAMES } from '../shared/rooms'
+import { actionIcon, button, esc, icon, windowBox, zoneName } from './ui'
 import { pointName } from '../shared/roles'
 
 // 路线图与游戏坐标同向。几处挨得近的地标略错开，以便小屏点按。
@@ -31,9 +30,11 @@ const offsets: Record<string, [number, number]> = {
   fChest: [-0.35, -1.6]
 }
 const roads: Record<GameState['map'], string> = {
-  ridge: 'M300 338H85L193 270V220Q290 200 510 233V187H300V110H100M300 110H496M300 110L260 75L65 58M260 75L207 23 M260 75L377 23 M260 75L535 43',
+  ridge:
+    'M300 338H85L193 270V220Q290 200 510 233V187H300V110H100M300 110H496M300 110L260 75L65 58M260 75L207 23 M260 75L377 23 M260 75L535 43',
   harbor: 'M300 332V26M76 302Q300 332 535 255L529 199L470 148V52H96V266H462M100 146H450M74 93H520',
-  grove: 'M300 335L248 283L105 207Q155 157 295 177L530 227M248 283L437 248L506 121L325 80L132 106L105 207M295 177L325 80V31',
+  grove:
+    'M300 335L248 283L105 207Q155 157 295 177L530 227M248 283L437 248L506 121L325 80L132 106L105 207M295 177L325 80V31',
   salt: 'M300 338Q287 250 180 204T166 69H447L523 185L350 276L180 204M166 69L306 156L447 69M306 156L350 276M306 156L533 171',
   capital: 'M500 327L300 284H103V75H512V234H301V284M301 234L103 170H512M301 170V22',
   summit: 'M300 330Q318 230 180 237L112 177L253 122L300 38M112 177L380 202L518 121L395 71L300 38',
@@ -56,11 +57,19 @@ function drawing(map: GameState['map'], room?: string) {
     <path d="M300 119L361 181L300 243L239 181Z" fill="none"/></g></svg>`
   const indoors = map === 'church' || map === 'tower'
   const water =
-    map === 'ridge' ? 'M-5 138 Q160 166 300 152 T610 154' :
-    map === 'harbor' ? 'M-5 31 Q300 0 610 44' :
-    map === 'capital' ? 'M-5 308 Q200 244 610 304' :
-    map === 'seabed' ? 'M-5 194 Q160 223 300 185 T610 193' :
-    map === 'forest' ? 'M-5 152 Q160 117 295 155 T615 158' : map === 'mill' ? 'M-5 103 Q262 92 605 105' : ''
+    map === 'ridge'
+      ? 'M-5 138 Q160 166 300 152 T610 154'
+      : map === 'harbor'
+        ? 'M-5 31 Q300 0 610 44'
+        : map === 'capital'
+          ? 'M-5 308 Q200 244 610 304'
+          : map === 'seabed'
+            ? 'M-5 194 Q160 223 300 185 T610 193'
+            : map === 'forest'
+              ? 'M-5 152 Q160 117 295 155 T615 158'
+              : map === 'mill'
+                ? 'M-5 103 Q262 92 605 105'
+                : ''
   const grove = [
     [13, 50],
     [108, 301],
@@ -98,31 +107,48 @@ export function atlas(s: GameState, landmarks: (Pos & { id: string })[], pos: Po
   const points = landmarks.filter(
     (p) => visible(s, p.id) && !(POINTS[p.id].kind === 'chest' && !s.flags[p.id])
   )
+  const tent = s.map === 'salt' && s.entry === 'saltLan'
+  const map = s.map === 'summit' && s.flags.summitVillage ? 'village' : s.map
   const extended = !s.room && (isLand(s.map) || (s.map === 'village' && s.flags.dawn))
-  if (extended) points.sort((a, b) => Number(q.ids.includes(b.id)) - Number(q.ids.includes(a.id)) || a.z - b.z || a.x - b.x)
+  if (extended)
+    points.sort(
+      (a, b) => Number(q.ids.includes(b.id)) - Number(q.ids.includes(a.id)) || a.z - b.z || a.x - b.x
+    )
   const coord = (x: number, z: number) => {
-    if (extended && s.map !== 'village') return `left:${Math.min(95, Math.max(5, 50+x*3.56))}%;top:${Math.min(93, Math.max(7, 50+z*2.72))}%`
+    if (tent) return `left:${50 + (x + 7.85) * 9.2}%;top:${50 + (z + 13.43) * 13.8}%`
+    if (extended && map !== 'village')
+      return `left:${Math.min(95, Math.max(5, 50 + x * 3.56))}%;top:${Math.min(93, Math.max(7, 50 + z * 2.72))}%`
     if (s.room) return `left:${50 + x * 9}%;top:${50 + z * 10}%`
     const top =
       s.map === 'mill'
         ? 55 + z * 3.21
-        : s.map === 'village'
+        : map === 'village'
           ? 43 + z * 3.12
           : 50 + z * (s.map === 'forest' ? 2.72 : 3.52)
     return `left:${50 + x * 3.6}%;top:${top}%`
   }
   const pins = points.map((p, index) => {
-    if (extended) return `<button style="${coord(p.x, p.z)}" title="${esc(pointName(s,p.id))}" aria-label="${esc(pointName(s,p.id))}" class="pin pin-index ${q.ids.includes(p.id) ? 'goldpin' : ''}" data-do="poi:${p.id}">${index+1}</button>`
+    if (extended)
+      return `<button style="${coord(p.x, p.z)}" title="${esc(pointName(s, p.id))}" aria-label="${esc(pointName(s, p.id))}" class="pin pin-index ${q.ids.includes(p.id) ? 'goldpin' : ''}" data-do="poi:${p.id}">${index + 1}</button>`
     const [dx, dz] = offsets[p.id] || [0, 0]
     return `<button style="${coord(p.x + dx, p.z + dz)}" class="pin ${q.ids.includes(p.id) ? 'goldpin' : ''}" data-do="poi:${p.id}">${icon(actionIcon(p.id), 14)} ${pointName(s, p.id)}</button>`
   })
-  const plain = `<div class="atlas-map map-${s.map}">${drawing(s.map, s.room)}<div class="rose">N<br>↑</div>${pins.join('')}<div class="player-dot" style="${coord(pos.x, pos.z)}"></div></div>`
-  const key = extended ? '<div class="places">' + points.map((p, i) =>
-    `<button class="${q.ids.includes(p.id) ? 'tracked' : ''}" data-do="poi:${p.id}"><b>${i+1}</b>${icon(actionIcon(p.id), 16)} ${esc(pointName(s,p.id))}</button>`
-  ).join('') + '</div>' : ''
-  const travel = destinations(s).filter(landReady).map((m) => button('travel:' + m, MAPS[m], 'step', 'tiny'))
+  const plain = `<div class="atlas-map map-${map}">${drawing(map, tent ? 'tent' : s.room)}<div class="rose">N<br>↑</div>${pins.join('')}<div class="player-dot" style="${coord(pos.x, pos.z)}"></div></div>`
+  const key = extended
+    ? '<div class="places">' +
+      points
+        .map(
+          (p, i) =>
+            `<button class="${q.ids.includes(p.id) ? 'tracked' : ''}" data-do="poi:${p.id}"><b>${i + 1}</b>${icon(actionIcon(p.id), 16)} ${esc(pointName(s, p.id))}</button>`
+        )
+        .join('') +
+      '</div>'
+    : ''
+  const travel = destinations(s)
+    .filter(landReady)
+    .map((m) => button('travel:' + m, MAPS[m], 'step', 'tiny'))
   return windowBox(
-    (s.room ? ROOM_NAMES[s.room] : MAPS[s.map]) + ' · 区域地图',
+    zoneName(s) + ' · 区域地图',
     'map',
     `<div class="${extended ? 'chart' : ''}">${plain}${key}</div>
       <p class="atlas-key">◆ 所在位置　·　点选地标前往</p>

@@ -12,13 +12,21 @@ import { landReady } from '../shared/lands'
 import { Stage } from './stage'
 import { Sync, request, ResponseError } from './client'
 import * as ui from './ui'
-import { resume, sound, toggleAudio, toggleMix, clearBattleSounds, signalEnemies } from './music'
+import {
+  resume,
+  sound,
+  toggleAudio,
+  toggleMix,
+  resetEffects,
+  signalEnemies,
+  playInteraction,
+  stopAmbience
+} from './music'
+import { setActivity } from './activity'
 import { battleOrder, canArrange } from '../shared/formation'
 import { assignMove, orderFor } from '../shared/combat'
 import { nameError } from '../shared/roles'
-import { ROOM_NAMES } from '../shared/rooms'
 import {
-  MAPS,
   objective,
   skillsFor,
   type GameState,
@@ -51,10 +59,11 @@ let endingPage = 0
 let swap: Role | undefined
 let timer = 0
 const keys = new Set<string>()
-function notify(message: string, ms = 2400) {
+function notify(message: string, ms = 2400, compact = false) {
   const obj = el('notice')
   clearTimeout(timer)
   obj.textContent = message
+  obj.classList.toggle('compact', compact)
   obj.classList.add('show')
   timer = window.setTimeout(() => obj.classList.remove('show'), ms)
 }
@@ -89,6 +98,7 @@ stage.onTravel = (stopped) => {
 const sync = new Sync(
   () => file,
   (data) => {
+    resetEffects()
     resetOrders()
     endingPage = 0
     file = data
@@ -98,14 +108,14 @@ const sync = new Sync(
       resumeProfile(data.state)
     }
     render()
-    notify('已接续最新存档')
+    notify('已接续最新存档', 1100, true)
   },
   (offline) => {
     el('connection').innerHTML = offline
       ? `<div class="offline">${ui.icon('retry')}<strong>连接中断 · 冒险暂停</strong><p>正在重新连接游戏服务…</p></div>`
       : ''
-    stage.paused = offline
-    if (offline) clearBattleSounds()
+    stage.pause(offline)
+    if (offline) resetEffects()
     control()
   },
   (message) => {
@@ -116,9 +126,36 @@ const sync = new Sync(
 )
 
 function control() {
+  const paused =
+    !playing ||
+    !file ||
+    file.state.flags.creating ||
+    document.hidden ||
+    sync.disconnected ||
+    [
+      'pause',
+      'account',
+      'login',
+      'register',
+      'create',
+      'restart',
+      'overwrite',
+      'help',
+      'rename',
+      'legacy',
+      'replay',
+      'depart',
+      'explore',
+      'resume',
+      'read'
+    ].includes(popup)
+  setActivity(paused ? null : (file?.username ?? null))
+  if (paused && !stage.menu) stopAmbience()
+  stage.menu = !!paused
   stage.canMove = !!(
     playing &&
     !busy &&
+    !document.hidden &&
     !sync.disconnected &&
     !popup &&
     file &&
@@ -132,11 +169,14 @@ function control() {
 }
 function stop() {
   keys.clear()
+  stick = undefined
   // 暂停期间不接受持续按键，保留已选中的自动寻路目标。
-  if (stage.paused) stage.input = { x: 0, z: 0 }
-  else stage.cancel()
-  const stick = document.querySelector<HTMLElement>('.stick i')
-  if (stick) stick.style.transform = ''
+  if (stage.paused) {
+    stage.input = { x: 0, z: 0 }
+    stage.running = false
+  } else stage.cancel()
+  const knob = document.querySelector<HTMLElement>('.stick i')
+  if (knob) knob.style.transform = ''
 }
 function renderLayer() {
   layer.innerHTML = ''
@@ -228,6 +268,7 @@ const saveLabelSize = new ResizeObserver(() => {
 const measureField = new ResizeObserver(() => {
   const field = base.querySelector('.field')
   if (field) base.style.setProperty('--opponent-top', field.getBoundingClientRect().bottom + 4 + 'px')
+  stage.measure()
 })
 function render(last = '') {
   measureField.disconnect()
@@ -251,10 +292,14 @@ function render(last = '') {
   else if (s.panel) base.innerHTML = ui.dialogue(s, last)
   else if (s.completed) base.innerHTML = ui.finish(s)
   else base.innerHTML = ui.hud(s, stage.nearest, stage.markers)
+  for (const el of base.querySelectorAll('.dialog,.battlebar,.opponents,.leftTop,.tools.top,.party,#near'))
+    measureField.observe(el)
+  stage.measure()
   renderLayer()
   control()
 }
 function goHome() {
+  resetEffects()
   playing = false
   sync.stop()
   stage.skip()
@@ -289,7 +334,7 @@ function enter(data: ApiResponse) {
     !data.state.panel &&
     !data.state.battle
   )
-    notify(MAPS[data.state.map] + ' · ' + (data.state.version ? '欢迎回来' : '第一章　消失的晨钟'))
+    notify(ui.zoneName(data.state) + ' · ' + (data.state.version ? '欢迎回来' : '第一章　消失的晨钟'))
 }
 async function send(action: Action) {
   if (busy || !file || sync.busy) return
@@ -331,25 +376,38 @@ async function send(action: Action) {
       return
     }
     resetOrders()
+    let skipped = false
     if (reply.events.length) {
       base.innerHTML = `<div class="tools top">${ui.round('skip', 'skip', '跳过演出')}</div>`
-      await stage.perform(reply.events, fast ? 2.3 : 1)
+      skipped = !!(await stage.perform(reply.events, fast ? 2.3 : 1))
       if (file !== reply) return
     }
-    stage.show(s, reload)
+    playInteraction(before, s, action)
+    if (!before.room && s.room && action.type === 'interact') {
+      stage.enterDoor(action.id)
+      await new Promise((resolve) => window.setTimeout(resolve, 430))
+      if (file !== reply) return
+    }
+    stage.show(s, reload, action)
     if (!popup && !s.flags.named) resumeProfile(s)
-    if (s.battle && !s.battle.defeated && action.type !== 'formation')
+    if (!skipped && s.battle && !s.battle.defeated && action.type !== 'formation')
       signalEnemies(s, !before.battle || action.type === 'retry')
     if (action.type === 'rename') notify('主角名字已保存')
-    if (s.panel?.kind === 'victory' && s.panel.point !== 'dragon') sound('win')
-    if (s.panel?.cue) {
+    if (s.panel?.kind === 'victory' && s.panel.point !== 'dragon' && before.battle) sound('win')
+    if (
+      !reload &&
+      s.panel?.cue &&
+      (action.type === 'choose' ||
+        before.panel?.point !== s.panel.point ||
+        before.panel.step !== s.panel.step)
+    ) {
       sound(s.panel.cue === 'call' ? 'bell' : 'reply', s.panel.point === 'sampleBell')
     }
-    if (s.journey?.ending) sound('win')
-    else if (action.type === 'resume') notify('已返回当前冒险 · ' + MAPS[s.map])
-    else if (action.type === 'explore') notify('继续探索 · ' + MAPS[s.map])
+    if (s.journey?.ending && !reload) sound('win')
+    else if (action.type === 'resume') notify('已返回当前冒险 · ' + ui.zoneName(s))
+    else if (action.type === 'explore') notify('继续探索 · ' + ui.zoneName(s))
     else if (action.type === 'continue') notify('第二章　北岭驿站')
-    else if (s.map !== before.map || s.room !== before.room) notify(s.room ? ROOM_NAMES[s.room] : MAPS[s.map])
+    else if (ui.zoneName(s) !== ui.zoneName(before)) notify(ui.zoneName(s))
     else if (!reload && s.party.length > before.party.length) {
       notify(s.party.at(-1)!.name + ' 加入队伍')
       sound('win')
@@ -466,8 +524,11 @@ async function act(command: string) {
   }
   if (busy || sync.disconnected) return
   const [what, id] = command.split(':')
-  sound('click')
+  if (what !== 'jump') sound('click')
   switch (what) {
+    case 'jump':
+      stage.jump()
+      return
     case 'back':
     case 'undo':
       back()
@@ -802,10 +863,12 @@ function drag(e: PointerEvent) {
   const b = pad.getBoundingClientRect()
   const x = e.clientX - b.x - b.width / 2,
     z = e.clientY - b.y - b.height / 2
-  const scale = Math.max(Math.hypot(x, z), b.width * 0.3)
+  const radius = Math.hypot(x, z)
+  const scale = Math.max(radius, b.width * 0.42)
   const knob = pad.firstElementChild as HTMLElement
   knob.style.transform = `translate(${(x * b.width * 0.3) / scale}px,${(z * b.width * 0.3) / scale}px)`
-  stage.input = { x: x / scale, z: z / scale }
+  stage.running = radius > b.width * 0.32
+  stage.input = radius < b.width * 0.055 ? { x: 0, z: 0 } : { x: x / scale, z: z / scale }
 }
 document.addEventListener('pointerdown', (e) => {
   resume()
@@ -824,6 +887,7 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
   })
 function updateKeys() {
   const held = (...codes: string[]) => +codes.some((code) => keys.has(code))
+  stage.running = !!held('ShiftLeft', 'ShiftRight')
   stage.input.x = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft')
   stage.input.z = held('KeyS', 'ArrowDown') - held('KeyW', 'ArrowUp')
 }
@@ -845,7 +909,12 @@ document.addEventListener('keydown', (e) => {
     return
   }
   if (e.target instanceof HTMLInputElement || (e.target as Element)?.matches('summary')) return
-  if (stage.canMove && /^(Key[ASDW]|Arrow)/.test(e.code)) {
+  if (stage.canMove && e.code === 'KeyK') {
+    e.preventDefault()
+    if (!e.repeat) stage.jump()
+    return
+  }
+  if (stage.canMove && /^(Key[ASDW]|Arrow|Shift)/.test(e.code)) {
     e.preventDefault()
     keys.add(e.code)
     updateKeys()
@@ -885,7 +954,7 @@ document.addEventListener('keydown', (e) => {
     }
     if (stage.canMove) return
     if (['switch', 'depart', 'explore', 'resume'].includes(popup)) return
-    if (root.querySelector('.test-bench, .beat-key, .irrevocable')) {
+    if (root.querySelector('.dialog .choice + .choice, .test-bench, .beat-key, .irrevocable')) {
       root.querySelector<HTMLButtonElement>('.choice')?.focus()
       return
     }
@@ -909,6 +978,7 @@ document.addEventListener('keyup', (e) => {
 window.addEventListener('blur', stop)
 document.addEventListener('visibilitychange', () => {
   stop()
+  control()
   if (!document.hidden) void sync.poll()
 })
 window.addEventListener('online', () => void sync.poll())
