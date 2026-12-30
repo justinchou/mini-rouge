@@ -52,7 +52,6 @@ const byTitle = new Map<string, Speaker>([
   ['朝外的一刀', 'groveOak'],
   ['那声师父', 'groveCen'],
   ['搭帐师朔', 'saltShuo'],
-  ['六顶帐，两根杆', 'saltShuo'],
   ['一只空碗', 'saltJi'],
   ['炉边的女人', 'saltLan'],
   ['端汤的人', 'saltLiang'],
@@ -97,6 +96,7 @@ const parts = new Map<string, Parts>([
   ['缺口叠在一起', ['harborKwai', 'harborLan', 'harborKwai']],
   ['写在簿上的四个勾', ['groveCen']],
   ['手心里的路', ['lead', 'groveQing']],
+  ['六顶帐，两根杆', ['saltLiang', 'saltShuo', 'lead', 'saltShuo']],
   ['家门开了', ['groveCen']],
   ['沙尾村', ['sandKids']],
   ['工牌磨白的那一行', ['capitalWen', null]],
@@ -124,15 +124,15 @@ function conversation(s: GameState, p: Panel, text: string): Passage[] {
   for (const member of s.party) {
     if (!names.has(member.name)) names.set(member.name, member.id)
   }
-  const defaultSpeaker =
-    p.point === 'stairs' && !p.step ? 'towerGuard' : byTitle.get(p.title) ?? villagers.get(p.title)
+  const defaultSpeaker = byTitle.get(p.title) ?? villagers.get(p.title)
   names.set('铜卫', 'ridgeGuard')
   const order = points.get(p.point) ?? parts.get(p.title)
   const result: Passage[] = []
   let offset = 0
-  let index = 0
+  // 重游盐原时可以先喊老梁，他会从车底下答一句。
+  let index = p.title === '六顶帐，两根杆' && !s.flags.saltCall ? 1 : 0
   const recent: Speaker[] = []
-  for (const match of text.matchAll(/「[^「」\n]+」|“[^“”\n]+”/g)) {
+  for (const match of text.matchAll(/(?:「[^「」\n]+」|“[^“”\n]+”)[。！？，]?/g)) {
     const quote = match[0]
     const before = text.slice(offset, match.index)
     const tag = before.split(/[。？！\n，]/).at(-1)!
@@ -142,17 +142,15 @@ function conversation(s: GameState, p: Panel, text: string): Passage[] {
     let speaker: Speaker | undefined = part === 'lead' ? s.party[0].id : part ?? names.get(prefix)
     const attribution = before.replace(/(?:小声提醒|说|问|看着缆绳图)[，：]?$/, '')
     if (!speaker && attribution !== before) speaker = names.get(attribution.split(/[。？！\n，]/).at(-1)!)
-    if (!speaker && /[。！？…]」$/.test(quote)) {
+    if (!speaker && /[。！？…]」[。！？，]?$/.test(quote)) {
+      if (p.point === 'stairs') speaker = p.step ? s.party.find((a) => text.startsWith(a.name))?.id : 'towerGuard'
       const sentence = before.trimEnd().replace(/。$/, '').split(/[。？！\n]/).at(-1)!
-      if (/[。\n]$/.test(before) && !/写下|刻着|信上|欠条|小字|纸上|题字|信封|铅笔/.test(sentence)) {
+      if (!speaker && /[。\n]$/.test(before) && !/写下|刻着|信上|欠条|小字|纸上|题字|信封|铅笔/.test(sentence)) {
         speaker = [...names].find(([name]) => sentence.startsWith(name))?.[1]
         if (!speaker && /^[她他]/.test(sentence)) speaker = recent.at(-1)
       }
       if (!speaker && !before.trim()) speaker = recent.at(-2)
       if (!speaker) speaker = defaultSpeaker
-      if (!speaker && p.point === 'stairs' && p.step % 2) {
-        speaker = s.party.find((a) => text.startsWith(a.name))?.id
-      }
       if (!speaker && p.point === 'summitRelease') speaker = names.get(quote.slice(3).split('。')[0])
     }
     if (!speaker) continue

@@ -102,6 +102,8 @@ test('剧情人物使用各自身份，隐名时保留声音，书信没有人�
   show(s, 'postroadBox', '闩上的大信箱', '「我不认得。」你差点以为是只会说话的信箱。')
   assert.equal(passages(s)[0].name, '???')
   assert.deepEqual(spokenBy(s), ['postroadQing'])
+  show(s, 'groveRescue', '小栎送来的树皮', '小栎说「最后一个也得出来」。把肩铃留给哪一筐？')
+  assert.deepEqual(passages(s).map((p) => p.text), ['小栎说', '「最后一个也得出来」。', '把肩铃留给哪一筐？'])
 })
 
 test('主角与同名人物交替发言，左右位置稳定', () => {
@@ -112,4 +114,10 @@ test('主角与同名人物交替发言，左右位置稳定', () => {
   assert.deepEqual(order, ['baker', 'mage', 'baker', 'mage'])
   assert.deepEqual(order.map((id) => speakerOnRight(order, 'mage', id)), [false, true, false, true])
   assert.equal(speakerOnRight(['ridgeHe', 'ridgeLetter'], 'hero', 'ridgeLetter'), true)
+  const tent = '「六家人，六顶帐。剩下一顶谁背来的？」\n面包师「你。」\n「那可奇怪了。」'
+  show(s, 'saltShuo', '六顶帐，两根杆', tent)
+  assert.deepEqual(spokenBy(s), ['saltShuo', 'mage', 'saltShuo'])
+  s.flags.saltCall = true
+  show(s, 'saltShuo', '六顶帐，两根杆', '车底下伸出一只手。「等我把这个拧完！」\n' + tent)
+  assert.deepEqual(spokenBy(s), ['saltLiang', 'saltShuo', 'mage', 'saltShuo'])
 })
