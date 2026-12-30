@@ -209,6 +209,33 @@ test('铜卫长的碑文、悬梯带队和和平路线区分动作与发言', ()
   }
 })
 
+test('驿道邮戳和门楼规矩保留原文，装信后才听见豆青', () => {
+  const s = initialState('mage')
+  for (const id of roles) join(s, id)
+  s.legacy = { endings: ['road'], keepsakes: [], nodes: {}, epilogues: {} }
+  s.journey = { visited: [], nodes: [], regions: [], choices: {}, relays: [], story: 'road', score: true }
+  s.map = 'postroad'
+  s.flags.postroadBox = true
+  advance(s, { type: 'interact', id: 'postroadQing' })
+  advance(s, { type: 'choose', id: 'down' })
+  assert.match(s.panel!.text, /收到的人，请先告诉我你在哪里/)
+  assert.deepEqual(passages(s), [{ text: s.panel!.text }])
+  assert.deepEqual(spokenBy(s), [])
+  advance(s, { type: 'choose', id: 'carry' })
+  assert.deepEqual(spokenBy(s), ['postroadQing'])
+  advance(s, { type: 'next' })
+  advance(s, { type: 'interact', id: 'postroadQing' })
+  assert.deepEqual(spokenBy(s), ['postroadQing', 'postroadQing'])
+  advance(s, { type: 'next' })
+
+  s.flags.postroadRope = true
+  advance(s, { type: 'interact', id: 'postroadGate' })
+  advance(s, { type: 'choose', id: 'rules' })
+  assert.match(s.panel!.text, /里街从拱内起算/)
+  assert.deepEqual(passages(s), [{ text: s.panel!.text }])
+  assert.deepEqual(spokenBy(s), [])
+})
+
 test('剧情人物使用各自身份，隐名时保留声音，书信没有人声', () => {
   const s = initialState()
   join(s, 'ranger')
@@ -250,8 +277,7 @@ test('剧情人物使用各自身份，隐名时保留声音，书信没有人�
       '第一位过路人',
       '「我得知道它能不能走到。」\n「能。邮费也是真的。」',
       ['hero', 'summitReceipt']
-    ],
-    ['postroadAside', '旧门楼', '「里街从拱内起算，门背压拱纹。」豆青递给你三张空纸。', ['postroadQing']]
+    ]
   ] as const) {
     show(s, point, title, text)
     assert.deepEqual(spokenBy(s), expected, title)

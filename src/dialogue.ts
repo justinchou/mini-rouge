@@ -81,7 +81,6 @@ const byTitle = new Map<string, Speaker>([
   ['岩后的听雪板', 'outpostYu'],
   ['小驿卒豆青', 'postroadQing'],
   ['闩上的大信箱', 'postroadQing'],
-  ['旧门楼', 'postroadQing'],
   ['旧九号院', 'yardClerk'],
   ['待领格', 'postroadQing'],
   ['候潮员满灯', 'seabedMan']
@@ -90,6 +89,8 @@ const byTitle = new Map<string, Speaker>([
 // 这几页省略了说话人或混入了别人的回信。按引号顺序标记，null 保留为书面文字。
 type Parts = (Speaker | 'lead' | null)[]
 const points = new Map<string, Parts>([
+  ['postroadQing', [null]], // 信上的地址和邮戳小字。豆青答话时用同标题的 postroadAside。
+  ['postroadGate', [null]], // 门楼刻着的投递规矩。
   ['summitBook', ['capitalWen', 'lead']],
   ['summitStone', ['boatChild']],
   ['summitReceipt', ['summitReceipt']]
