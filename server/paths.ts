@@ -251,11 +251,13 @@ export function climb(s: GameState, step = 0, id = '') {
   const choices = actor
     ? []
     : s.party.filter((a) => !s.flags['led_' + a.id]).map((a) => ({ id: a.id, label: a.name }))
+  const text = actor ? trial[actor.id] : trial.text
   s.panel = {
     kind: 'dialog',
     point: 'stairs',
     title: trial.title,
-    text: actor ? trial[actor.id] : trial.text,
+    text,
+    speakerRole: text.includes('「') ? actor?.id : undefined,
     step,
     canClose: false,
     choices

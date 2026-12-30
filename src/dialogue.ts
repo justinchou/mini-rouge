@@ -5,6 +5,8 @@ import { cast, type Persona } from './models/npc/cast'
 export const guests = {
   towerGuard: { name: '铜卫长', icon: 'guard' },
   ridgeGuard: { name: '铜卫', icon: 'sword' },
+  harborSkipper: { name: '河船老大', icon: 'boat' },
+  groveApprentice: { name: '药童', icon: 'herb' },
   saltVendor: { name: '摊主', icon: 'shop' },
   springElder: { name: '泉头村老人', icon: 'home' },
   sandKids: { name: '沙尾村的孩子们', icon: 'boat' },
@@ -27,7 +29,11 @@ export type Passage = {
   prefix?: string
 }
 
-const villagers = new Map<string, Persona>([
+const villagers = new Map<string, Speaker>([
+  ['铜卫', 'ridgeGuard'],
+  ['河船老大', 'harborSkipper'],
+  ['药童', 'groveApprentice'],
+  ['摊主', 'saltVendor'],
   ['老板娘', 'harborCook'],
   ['巡林人青禾', 'groveQing'],
   ['孩子', 'capitalChild'],
@@ -39,7 +45,6 @@ const profiles = { ...cast, ...ROLES, ...guests }
 
 // 标题不总是姓名。这里仅登记没有署名的口头对白，不把信、题字和机关提示当作发言。
 const byTitle = new Map<string, Speaker>([
-  ['铜卫长', 'towerGuard'],
   ['邮差阿谷', 'ridgeCourier'],
   ['怎么又是你', 'ridgeCourier'],
   ['谁把路铲回来的', 'ridgeCourier'],
@@ -49,6 +54,8 @@ const byTitle = new Map<string, Speaker>([
   ['掌舵人麦姨', 'harborDock'],
   ['无人领航，收缆', 'harborLan'],
   ['小栎想往哪边走？', 'groveOak'],
+  ['矮一点的路', 'groveOak'],
+  ['门板上的名册', 'groveCen'],
   ['朝外的一刀', 'groveOak'],
   ['那声师父', 'groveCen'],
   ['搭帐师朔', 'saltShuo'],
@@ -96,7 +103,9 @@ const parts = new Map<string, Parts>([
   ['缺口叠在一起', ['harborKwai', 'harborLan', 'harborKwai']],
   ['写在簿上的四个勾', ['groveCen']],
   ['手心里的路', ['lead', 'groveQing']],
-  ['六顶帐，两根杆', ['saltLiang', 'saltShuo', 'lead', 'saltShuo']],
+  ['灯坡 · 一高一低', ['healer']],
+  ['缝袋摊的旧水袋', ['ranger']],
+  ['两张挨在一起的票', ['saltLiang', 'saltJi']],
   ['家门开了', ['groveCen']],
   ['沙尾村', ['sandKids']],
   ['工牌磨白的那一行', ['capitalWen', null]],
@@ -107,8 +116,47 @@ const parts = new Map<string, Parts>([
   ['第一位过路人', ['lead', 'summitReceipt']]
 ])
 
+// 这些段落会根据通关顺序增减发言。以职业和当时的路线确定身份，玩家取名不参与匹配。
+function script(s: GameState, p: Panel): Parts | undefined {
+  if (p.point === 'note') {
+    if (p.title === '铜卫长') return [p.text.startsWith('「') ? 'towerGuard' : null]
+    if (p.title === '狼口的红布条' || p.title === '没有面粉的粮仓') return ['ranger']
+  }
+  if (p.point === 'stairs') {
+    if (!p.step) return ['towerGuard']
+    if (p.speakerRole) return [p.speakerRole]
+    // 旧档没有记录带队职业。名字相互包含时，优先完整的长名。
+    const actors = s.party.filter((a) => p.text.startsWith(a.name))
+    return [actors.sort((a, b) => b.name.length - a.name.length)[0]?.id ?? null]
+  }
+  const choices = s.journey?.choices
+  switch (p.title) {
+    case '有一格没落在水上':
+      return s.journey?.regions.length ? ['harborLan'] : ['lead', 'harborLan']
+    case '六顶帐，两根杆':
+      return s.flags.saltCall ? ['saltLiang', 'saltShuo', 'lead', 'saltShuo'] : ['saltShuo', 'lead', 'saltShuo']
+    case '请按家数领汤':
+    case '两次同向': {
+      const order: Parts = p.title === '请按家数领汤' ? ['saltShuo'] : []
+      if (choices?.harbor) order.push('healer')
+      if (choices?.grove) order.push('ranger')
+      return order
+    }
+    case '桦林岔道':
+    case '空出来的手':
+    case '两块练习树皮': {
+      const order: Parts = p.title === '桦林岔道' ? [null] : []
+      if (p.title !== '两块练习树皮') order.push('groveQing')
+      if (choices?.harbor) order.push('ranger')
+      if (choices?.salt) order.push('healer')
+      return order
+    }
+  }
+  return points.get(p.point) ?? parts.get(p.title)
+}
+
 function direct(s: GameState, p: Panel): Speaker | undefined {
-  if (p.speakerRole) return p.speakerRole
+  if (p.speakerRole && p.point !== 'stairs') return p.speakerRole
   if (p.point === 'training') return s.party[p.step]?.id
   if (p.speaker) {
     if (p.speaker === '童年的' + s.party[0].name) return 'childhood'
@@ -121,31 +169,26 @@ function direct(s: GameState, p: Panel): Speaker | undefined {
 // 混排对白保留引号、换行和动作原文。只有紧邻发言的署名才移入姓名签。
 function conversation(s: GameState, p: Panel, text: string): Passage[] {
   const names = new Map<string, Speaker>(villagers)
-  for (const member of s.party) {
-    if (!names.has(member.name)) names.set(member.name, member.id)
-  }
+  for (const member of s.party.slice(1)) names.set(member.name, member.id)
   const defaultSpeaker = byTitle.get(p.title) ?? villagers.get(p.title)
-  names.set('铜卫', 'ridgeGuard')
-  const order = points.get(p.point) ?? parts.get(p.title)
+  const order = script(s, p)
   const result: Passage[] = []
   let offset = 0
-  // 重游盐原时可以先喊老梁，他会从车底下答一句。
-  let index = p.title === '六顶帐，两根杆' && !s.flags.saltCall ? 1 : 0
+  let index = 0
   const recent: Speaker[] = []
   for (const match of text.matchAll(/(?:「[^「」\n]+」|“[^“”\n]+”)[。！？，]?/g)) {
     const quote = match[0]
     const before = text.slice(offset, match.index)
     const tag = before.split(/[。？！\n，]/).at(-1)!
-    const prefix = names.has(tag) ? tag : ''
     const part = order?.[index++]
     if (part === null) continue
-    let speaker: Speaker | undefined = part === 'lead' ? s.party[0].id : part ?? names.get(prefix)
+    let speaker: Speaker | undefined = part === 'lead' ? s.party[0].id : part ?? names.get(tag)
+    const prefix = names.has(tag) || (speaker === s.party[0].id && tag === s.party[0].name) ? tag : ''
     const attribution = before.replace(/(?:小声提醒|说|问|看着缆绳图)[，：]?$/, '')
     if (!speaker && attribution !== before) speaker = names.get(attribution.split(/[。？！\n，]/).at(-1)!)
     if (!speaker && /[。！？…]」[。！？，]?$/.test(quote)) {
-      if (p.point === 'stairs') speaker = p.step ? s.party.find((a) => text.startsWith(a.name))?.id : 'towerGuard'
       const sentence = before.trimEnd().replace(/。$/, '').split(/[。？！\n]/).at(-1)!
-      if (!speaker && /[。\n]$/.test(before) && !/写下|刻着|信上|欠条|小字|纸上|题字|信封|铅笔/.test(sentence)) {
+      if (/[。\n]$/.test(before) && !/写下|刻着|信上|欠条|小字|纸上|题字|信封|铅笔/.test(sentence)) {
         speaker = [...names].find(([name]) => sentence.startsWith(name))?.[1]
         if (!speaker && /^[她他]/.test(sentence)) speaker = recent.at(-1)
       }

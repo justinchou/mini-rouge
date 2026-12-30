@@ -3,6 +3,7 @@ import test from 'node:test'
 import { advance, initialAccount, initialState } from '../server/engine'
 import { show } from '../server/journey'
 import { join } from '../server/party'
+import { climb, meet } from '../server/paths'
 import { refreshRescue } from '../server/story'
 import { recruit } from '../shared/roles'
 import { passages, speakerOnRight, spokenBy } from '../src/dialogue'
@@ -69,6 +70,7 @@ test('同页多人、穿插动作和回访时不漏字，题字与书信静默',
 
 test('炉边换人，接话者随选择更新', () => {
   const s = initialState()
+  s.party[0].name = '米'
   join(s, 'healer')
   join(s, 'ranger')
   s.room = 'inn'
@@ -80,6 +82,81 @@ test('炉边换人，接话者随选择更新', () => {
   }
 })
 
+test('主角与阿澜、朔、青禾同名时，按各地的通关顺序确定每句身份', () => {
+  for (const role of ['healer', 'ranger'] as const) {
+    const s = initialState(role)
+    for (const id of roles) join(s, id)
+    s.flags.ridgeOpen = true
+    s.journey = { visited: [], nodes: [], regions: [], choices: {}, relays: [] }
+    const visit = (id: string, ...choices: string[]) => {
+      advance(s, { type: 'interact', id })
+      for (const id of choices) advance(s, { type: 'choose', id })
+      assert.equal(passages(s).map((line) => line.text).join(''), s.panel!.text)
+      const result = spokenBy(s)
+      advance(s, { type: s.panel!.canClose ? 'close' : 'next' })
+      return result
+    }
+
+    s.map = 'harbor'
+    s.flags.harborManifest = true
+    s.party[0].name = '阿澜'
+    assert.deepEqual(visit('harborStation'), ['harborSkipper'])
+    assert.deepEqual(visit('harborDike', 'left', 'right', 'slant', 'spring'), [role, 'harborLan'])
+    s.journey.regions.push('grove')
+    s.journey.choices.grove = 'post'
+    delete s.flags.harborSpring
+    assert.deepEqual(visit('harborDike', 'gap2', 'spring'), ['harborLan'])
+
+    s.map = 'salt'
+    s.party[0].name = '朔'
+    s.journey.regions.push('harbor')
+    s.journey.choices.harbor = 'ship'
+    assert.deepEqual(visit('saltShuo', 'spoon'), ['saltShuo', 'healer', 'ranger'])
+    s.flags.saltHerd = s.flags.saltNeedle = true
+    assert.deepEqual(visit('saltSignal'), ['healer'])
+    assert.deepEqual(visit('saltPouch'), ['ranger'])
+    assert.deepEqual(visit('saltNeedle', 'east', 'screen', 'day', 'se'), ['healer', 'ranger', 'saltShuo'])
+
+    s.map = 'grove'
+    s.party[0].name = '青禾'
+    s.journey.regions = ['harbor', 'salt']
+    s.journey.choices = { harbor: 'ship', salt: 'station' }
+    s.flags.groveChild = s.flags.grovePounce = true
+    assert.deepEqual(visit('groveBark', 'two', 'one'), ['groveQing', 'ranger', 'healer'])
+    assert.deepEqual(visit('groveBark'), ['ranger', 'healer'])
+    assert.deepEqual(visit('groveBirch'), ['groveQing', 'ranger', 'healer'])
+  }
+})
+
+test('铜卫长的碑文、悬梯带队和和平路线区分动作与发言', () => {
+  const s = initialState()
+  for (const id of roles) join(s, id)
+  s.party[0].name = '莉'
+  s.map = 'tower'
+  advance(s, { type: 'interact', id: 'sentinel' })
+  assert.deepEqual(spokenBy(s), [])
+  climb(s, 1, 'hero')
+  assert.deepEqual(spokenBy(s), [])
+  climb(s, 1, 'mage')
+  assert.equal(s.panel!.speakerRole, 'mage')
+  assert.deepEqual(passages(s).map((part) => part.speaker), [undefined, 'mage'])
+  delete s.panel!.speakerRole
+  assert.deepEqual(spokenBy(s), ['mage'])
+  climb(s, 8)
+  assert.deepEqual(spokenBy(s), ['towerGuard'])
+
+  for (const [id, answers] of [['wolf', ['1', '2', '0']], ['rat', ['1', '0', '2']]] as const) {
+    const path = initialState('ranger')
+    path.party[0].name = '村长'
+    path.map = id === 'wolf' ? 'forest' : 'mill'
+    meet(path, id)
+    advance(path, { type: 'next' })
+    assert.deepEqual(spokenBy(path), [])
+    for (const id of ['peace', ...answers]) advance(path, { type: 'choose', id })
+    assert.deepEqual(spokenBy(path), ['ranger'])
+  }
+})
+
 test('剧情人物使用各自身份，隐名时保留声音，书信没有人声', () => {
   const s = initialState()
   join(s, 'ranger')
@@ -87,6 +164,10 @@ test('剧情人物使用各自身份，隐名时保留声音，书信没有人�
     ['ridgeAside', '第一班邮车', '铜卫「按例收桥。」\n石伯挥旗。阿谷「等等。」', ['ridgeGuard', 'ridgeCourier']],
     ['harborTow', '逆潮引航台', '诺尔看着缆绳图「拉错一头，午饭就下海了。」', ['ranger']],
     ['saltAside', '沙尾村', '孩子们把旧信叠成了船。「今年车还来吗？」', ['sandKids']],
+    ['saltAside', '不会漏的水袋', '摊主「替我送给东脊的送水人吧。」', ['saltVendor']],
+    ['saltAside', '两张挨在一起的票', '老梁摘下帽子。「上回也是这样吗？」\n「这回多了一根松针！」', ['saltLiang', 'saltJi']],
+    ['groveAside', '药童往后缩了缩', '药童问「老陶的轮芯也带出来了吗？」', ['groveApprentice']],
+    ['groveAside', '陶轮的配重', '药童说「他走得慢，我们就替他带一段」。', ['groveApprentice']],
     ['capitalAside', '工牌磨白的那一行', '「守护者，闻砚。同班，照月。」有人在牌后夹了张纸，「请把花放窗边」。', ['capitalWen']],
     ['capitalAside', '两个针孔 · 发与收', '缆工 · 发四、收四。「人到了，船空着回来。」', []],
     ['summitBook', '封印台的交班簿', '「来了。」闻砚望向你身后。\n「再往前看一点。」', ['capitalWen', 'hero']],

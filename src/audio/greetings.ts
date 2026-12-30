@@ -94,6 +94,8 @@ const voices: Record<Speaker, ReturnType<typeof speaker>> = {
   capitalRelief: speaker(128, 1.02, .55, 1.02, '嘿', '嗯'),
   towerGuard: speaker(94, .86, .22, .85, '嚯', '啊'),
   ridgeGuard: speaker(103, .91, .27, .97, '嗯', '嘿'),
+  harborSkipper: speaker(122, .94, .49, 1.04, '哈', '嘿'),
+  groveApprentice: speaker(282, 1.35, .56, 1.09, '咦', '哦'),
   saltVendor: speaker(189, 1.1, .57, .98, '啊', '咦'),
   springElder: speaker(118, .99, .92, .82, '哎', '嗯'),
   sandKids: speaker(291, 1.33, .53, 1.02, '呀', '嘿'),
