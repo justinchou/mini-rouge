@@ -228,6 +228,13 @@ function companion(body: Body, { key, t }: Moment, clock: number) {
           ? -0.58 * ramp(t, 0.07, 0.74) * listen(t)
           : 0
     b.Head.rotation.set(0.011 + 0.159 * glance - 0.34 * turn, -0.115 + 1.07 * turn, -0.015 - 0.065 * glance)
+    if (key === 'Meet') {
+      // 幼龙侧耳时钟沿往后滑，给主角的脸和递铜片的手留出空隙。
+      const tilt = ramp(t, 0.19, 0.81) * listen(t)
+      b.BellRing.position.z -= 0.265 * tilt
+      b.BellRing.position.y += 0.065 * tilt
+      b.BellRing.rotation.x -= 0.092 * tilt
+    }
     b.FootL.rotation.x -= 0.36 * pulse(t, 0.32, 0.61, 0.68, 1.02)
     b.HindR.rotation.x -= 0.21 * pulse(t, 0.64, 0.76, 0.93, 1.24)
     if (key === 'Nuzzle') {
@@ -282,6 +289,7 @@ function kneel(body: Body, { key, t, peer }: Moment, clock: number) {
     if (whisper) {
       b.Torso.rotation.x -= 0.205 * reach
       b.Head.rotation.x += 0.22 * reach
+      b.Head.position.z -= 0.076 * reach
       b.ArmR.rotation.x += 0.231 * reach
     }
     b.Torso.rotation.z += (whisper ? -0.013 : 0.32) * reach
