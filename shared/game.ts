@@ -70,6 +70,8 @@ export type Panel = {
   title: string
   text: string
   speaker?: string
+  /** 队员身份与显示名分开。null 为非队员，旧存档可能没有此字段。 */
+  speakerRole?: Role | null
   cue?: 'call' | 'answer'
   preview?: string
   choices: Choice[]

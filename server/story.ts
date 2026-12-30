@@ -1,4 +1,4 @@
-import { POINTS, ITEMS, type GameState, type Panel, type Choice } from '../shared/game'
+import { POINTS, ITEMS, type GameState, type Panel, type Choice, type Role } from '../shared/game'
 import { add, consume, rest, join } from './party'
 import { begin, describeBell } from './battle'
 import { check } from './errors'
@@ -11,18 +11,20 @@ import { landReady } from '../shared/lands'
 import { STORY_MAP, storyUnlocked } from '../shared/journey'
 import { checkpoint, scorePanel, show, travel } from './journey'
 
-type Speech = [string, string, Panel['cue']?]
+type Speech = [string | { id: Role; name: string }, string, Panel['cue']?]
 
 // “主角”“某职业”和“地点上等待招募的人”是三个独立的说话人身份。
 function stories(s: GameState): Record<string, Speech[]> {
-  const { id, name: lead } = s.party[0]
+  const lead = s.party[0]
+  const { id } = lead
+  const member = (id: Role) => ({ id, name: roleName(s, id) })
   const warrior = roleName(s, 'hero')
-  const ranger = roleName(s, 'ranger')
-  const mage = roleName(s, 'mage')
-  const healer = roleName(s, 'healer')
-  const forest = roleName(s, recruit(s, 'net'))
-  const mill = pointName(s, 'mage')
-  const church = pointName(s, 'healer')
+  const ranger = member('ranger')
+  const mage = member('mage')
+  const healer = member('healer')
+  const forest = member(recruit(s, 'net'))
+  const mill = member(recruit(s, 'mage'))
+  const church = member(recruit(s, 'healer'))
   const spotter = id === 'ranger' ? forest : lead
   const weapon = { hero: '剑柄', ranger: '弓把', mage: '法杖', healer: '权杖' }[id]
   const defense = {
@@ -37,15 +39,15 @@ function stories(s: GameState): Record<string, Speech[]> {
   ]
   return {
     elder: [
-      ['村长', lead + '，你也醒了？我正发愁，不知道该说早安，还是晚安。'],
+      ['村长', lead.name + '，你也醒了？我正发愁，不知道该说早安，还是晚安。'],
       [lead, '街灯一直亮着……我究竟睡了多久？'],
       ['村长', '三天了。每天第一缕晨光都随钟声而来，可三天前，钟绳断了，晨钟也不见了。'],
       ['村长', '前天夜里我喊了一声「起床」，竟然是公鸡回了句「再睡会儿」。再这样下去，连春麦都要睡过头了。'],
       [
         lead,
         id === 'ranger'
-          ? '钟那么重，我可以循着痕迹去找。' + forest + '呢？他昨晚也在守夜。'
-          : '钟那么重，一定在地上留下了痕迹。' + forest + '会追踪，他在哪里？'
+          ? '钟那么重，我可以循着痕迹去找。' + forest.name + '呢？他昨晚也在守夜。'
+          : '钟那么重，一定在地上留下了痕迹。' + forest.name + '会追踪，他在哪里？'
       ],
       [
         '村长',
@@ -64,9 +66,9 @@ function stories(s: GameState): Record<string, Speech[]> {
       ],
       [lead, '我五岁那年，奶奶把我的小手印铸进了钟里。她说村里的每个孩子都在上面。'],
       ['提灯', '铜片轻轻一震。黑暗里，传来有人踩着木凳爬上钟架的声音。'],
-      ['童年的' + lead, '奶奶，要是有一天我在森林里迷了路，听不见钟声怎么办？'],
+      ['童年的' + lead.name, '奶奶，要是有一天我在森林里迷了路，听不见钟声怎么办？'],
       ['钟匠奶奶', '那就把这块铜片贴在耳边。你走到多远，它都能听见家里的声音。'],
-      ['童年的' + lead, '要是别的小孩也迷了路呢？'],
+      ['童年的' + lead.name, '要是别的小孩也迷了路呢？'],
       ['钟匠奶奶', '你就借给他用一会儿。回家这件事，两个人做比一个人容易。'],
       [lead, '……只有风声。还有两下轻轻的敲击，像是在敲门。'],
       ['晨钟碎片', '铜片上的太阳渐渐暖了起来。选择一件随身的装备，将它镶在上面。']
@@ -83,8 +85,8 @@ function stories(s: GameState): Record<string, Speech[]> {
     net:
       id === 'ranger'
         ? [
-            ['???', '喂——有谁能帮我把天空翻回来吗？'],
-            [lead, forest + '？我的旧猎网套住你了？'],
+            [{ ...forest, name: '???' }, '喂——有谁能帮我把天空翻回来吗？'],
+            [lead, forest.name + '？我的旧猎网套住你了？'],
             [forest, '我想用盾接住掉下来的松鼠，它倒是接住了我的头盔。'],
             [lead, '别怕，踩着我的靴子，慢慢来……好了。'],
             [forest, '多谢！我一路追着狼跑，转个弯就挂在了这里。'],
@@ -96,8 +98,8 @@ function stories(s: GameState): Record<string, Speech[]> {
             recruitWarrior
           ]
         : [
-            ['???', '救命！不对，是……请问你有兴趣参观全森林最灵敏的陷阱吗？'],
-            [lead, forest + '？你为什么倒挂在树上？'],
+            [{ ...forest, name: '???' }, '救命！不对，是……请问你有兴趣参观全森林最灵敏的陷阱吗？'],
+            [lead, forest.name + '？你为什么倒挂在树上？'],
             [ranger, '为了确保它有效。我一向亲力亲为。'],
             [lead, '知道了。别晃，我要割绳子了。'],
             [ranger, '谢谢！我本来在追一串脚印，结果看见了自己的鞋底。那边泥地里有很奇怪的痕迹。'],
@@ -109,7 +111,7 @@ function stories(s: GameState): Record<string, Speech[]> {
             [lead, '那他……'],
             [ranger, '他在山那边开了家馅饼铺！寄给我的信全给迷路的邮差带去了别的地方。'],
             [ranger, '所以嘛，我最讨厌等消息了。找钟的事带我一个。走吧，我保证接下来只看地面。'],
-            ['游侠 · ' + ranger, ranger + '加入队伍。破甲箭能削弱敌人的护甲。现在可以为两位队员下令了。']
+            ['游侠 · ' + ranger.name, ranger.name + '加入队伍。破甲箭能削弱敌人的护甲。现在可以为两位队员下令了。']
           ],
     tracks: [
       [ranger, '看地上这道半圆。铜绿，划痕……谁拖着晨钟从这里经过？'],
@@ -126,8 +128,8 @@ function stories(s: GameState): Record<string, Speech[]> {
       [spotter, '吊桥落下了！刚才那一箭真漂亮。'],
       [ranger, '那当然。对了，我们是从哪条路来的？'],
       ['吊桥', '木板落下的一瞬间，桥那边飞出一只白鸽。它腿上绑着两个潮湿的信筒。'],
-      ['磨坊的便条', '「水轮倒着转，该关的闸门全开着。麻烦借我一双绝缘手套，越厚越好。' + mill + '。」'],
-      ['教堂的便条', '「有人在空荡荡的礼拜堂里弹起了琴。要是胆子够大，能来陪我一会儿吗？' + church + '。」'],
+      ['磨坊的便条', '「水轮倒着转，该关的闸门全开着。麻烦借我一双绝缘手套，越厚越好。' + mill.name + '。」'],
+      ['教堂的便条', '「有人在空荡荡的礼拜堂里弹起了琴。要是胆子够大，能来陪我一会儿吗？' + church.name + '。」'],
       [ranger, '两封都是昨夜写的。怪不得鸽子急得叼我的帽子。好了，信我收到了，你先去树上歇歇。'],
       ['森林岔路', '漫过堤岸的水淹没了去教堂的路。先去磨坊修好水轮，让大水退去。']
     ],
@@ -135,7 +137,7 @@ function stories(s: GameState): Record<string, Speech[]> {
       id === 'mage'
         ? [
             [mill, '别碰这面盾！闸门底下卡着雷晶，我只能暂时顶住它。'],
-            [lead, mill + '，昨晚你一直这样撑着吗？'],
+            [lead, mill.name + '，昨晚你一直这样撑着吗？'],
             [mill, '我怕水漫进村子。还好有两只小老鼠在陪我……喂，铁柄别拿走啊！'],
             [ranger, '它往粮仓去了。我把绳子绕在桥桩上，先帮你拉住闸门。'],
             [lead, '等水轮慢下来，我就能让雷晶安静下来。'],
@@ -189,14 +191,14 @@ function stories(s: GameState): Record<string, Speech[]> {
             [mage, '只要把门旁的铜甲兽挪到水车上……开玩笑的。等一下，我听见了。'],
             ['磨坊', '教堂前的积水退去，露出一条石板路。木轮咯吱一声转了起来，磨盘里落下了一小捧面粉。'],
             [mage, '原来把水路修好就行了。我会写进笔记的，连同法杖被卷进去那段一起。'],
-            ['魔法师 · ' + mage, mage + '加入队伍。雷鸣可以击穿铜甲，对带护甲的敌人格外有效。']
+            ['魔法师 · ' + mage.name, mage.name + '加入队伍。雷鸣可以击穿铜甲，对带护甲的敌人格外有效。']
           ],
     metHealer:
       id === 'healer'
         ? [
-            ['长椅底下', '又有人来了吗？这次记得从正门走。'],
+            [{ ...church, name: '长椅底下' }, '又有人来了吗？这次记得从正门走。'],
             [ranger, '说话的怎么是一把椅子？'],
-            [church, '是我，' + church + '。刚才那盏小灯把乐谱叼走了。我在找少掉的一页。'],
+            [church, '是我，' + church.name + '。刚才那盏小灯把乐谱叼走了。我在找少掉的一页。'],
             [lead, '我在山下听见了歌声。你在替谁守夜吗？'],
             [church, '门口有个小影子转了半夜。我怕它迷路，就把灯全点起来了。'],
             [church, '它从门缝里塞进来一朵花。我想开门，它却害怕我的盔甲。'],
@@ -206,9 +208,9 @@ function stories(s: GameState): Record<string, Speech[]> {
             [church, '拿到乐谱再到旧曲谱架前看看。谱架上有修理风箱的说明。']
           ]
         : [
-            ['长椅底下', '请问……你们是走路过来的，还是飘过来的？'],
+            [{ ...church, name: '长椅底下' }, '请问……你们是走路过来的，还是飘过来的？'],
             [ranger, '我们走路。偶尔也挂在树上。'],
-            [healer, '是活人！太好了。我叫' + healer + '。这座教堂已经空了七年，昨夜管风琴却唱了一夜。'],
+            [healer, '是活人！太好了。我叫' + healer.name + '。这座教堂已经空了七年，昨夜管风琴却唱了一夜。'],
             [lead, '这么害怕，怎么还一个人守在这里？'],
             [healer, '我答应过修女婆婆，每当有人在山里迷路，我就把所有的蜡烛都点起来。'],
             [healer, '昨天夜里有个影子在门口转了好久。它从门缝里塞进来一朵小花，花茎被捏得皱巴巴的。'],
@@ -259,7 +261,7 @@ function stories(s: GameState): Record<string, Speech[]> {
             [healer, '那时修女婆婆就站在我身后。后来我才知道，第一次来给我讲睡前故事时，她也怕黑。'],
             [healer, '可她还是走过了那么长一条没有灯的走廊，一直走到我床前。'],
             [healer, '如果它受伤了，我能帮上忙。能不能让我走在中间？最后一个人看不见身后……'],
-            ['牧师 · ' + healer, healer + '加入队伍。祈愿可以恢复同伴的生命，也可以扶起倒下的队员。']
+            ['牧师 · ' + healer.name, healer.name + '加入队伍。祈愿可以恢复同伴的生命，也可以扶起倒下的队员。']
           ],
     star: [
       ['观星台', '三盏星灯一一点亮。脚下的石板像一面映着夜空的湖，银光里慢慢浮现出一条上山的小路。'],
@@ -282,14 +284,14 @@ function stories(s: GameState): Record<string, Speech[]> {
       [mage, '里面有一排铜卡扣。给我一点时间，我能用雷晶把它们一个个震开。'],
       [healer, '当心头顶！风一吹，歪着的晨钟就晃起来了。钟槌每撞一下，连脚下的石板都在震。'],
       [lead, '等一等。奶奶说过，要是碰到迷路的孩子，就把这个借给它。'],
-      ['晨钟碎片', lead + '将小小的铜片贴在幼龙耳边。它眨了眨眼睛，有一滴水珠从鼻尖滚下。'],
+      ['晨钟碎片', lead.name + '将小小的铜片贴在幼龙耳边。它眨了眨眼睛，有一滴水珠从鼻尖滚下。'],
       [lead, '别怕，小家伙。等这一声过去，我们就来帮你解绳子。'],
       [
         '营救幼龙',
         '解开红绳结和铜卡扣。所有人都能松解，' +
-          ranger +
+          ranger.name +
           '的穿绳箭和' +
-          mage +
+          mage.name +
           '的解扣电光更快。晨钟强震时可让' +
           warrior +
           '掩护。'
@@ -323,19 +325,26 @@ function stories(s: GameState): Record<string, Speech[]> {
 export function refreshRescue(s: GameState) {
   if (s.battle?.id === 'dragon') describeBell(s.battle)
   const p = s.panel
-  if (p?.point === 'dragonIntro' || (p?.point === 'ending' && p.step === 0)) {
-    const line = stories(s)[p.point][p.step]
-    if (line) p.text = line[1]
+  if (!p) return
+  const rescue = p.point === 'dragonIntro' || (p.point === 'ending' && p.step === 0)
+  if (rescue || (p.speaker && p.speakerRole === undefined)) {
+    // 老存档可能把主角也命名为“村长”。按剧本位置补回身份，不覆盖自定义姓名。
+    const line = stories(s)[p.point]?.[p.step]
+    if (!line) return
+    p.speakerRole = typeof line[0] === 'string' ? null : line[0].id
+    if (rescue) p.text = line[1]
   }
 }
 
 function scene(s: GameState, id: string, step = 0, lines = stories(s)[id]) {
-  const [speaker, text, cue] = lines[step]
+  const [person, text, cue] = lines[step]
+  const speaker = typeof person === 'string' ? person : person.name
+  const speakerRole = typeof person === 'string' ? null : person.id
   const last = step === lines.length - 1
   const choices: Choice[] = []
   if (id === 'ending' && step === 2) choices.push({ id: 'ring', label: '敲响两声晨钟' })
   if (id === 'gate' && last) choices.push({ id: 'fight', label: '追回面粉' })
-  show(s, id, speaker, text, { step, speaker, cue, choices, kind: id === 'ending' ? 'ending' : 'dialog' })
+  show(s, id, speaker, text, { step, speaker, speakerRole, cue, choices, kind: id === 'ending' ? 'ending' : 'dialog' })
 }
 
 const links: Record<string, string> = {
@@ -483,6 +492,8 @@ export function advancePanel(s: GameState, p: Panel, id: string) {
 function explore(s: GameState, id: string) {
   const f = s.flags
   const say = (title: string, text: string) => show(s, 'note', title, text)
+  const tell = (speakerRole: Role, text: string) =>
+    show(s, 'note', roleName(s, speakerRole), text, { speakerRole })
   const once = (text: string, done: string, item: string, n: number) => {
     if (f[id]) return say(POINTS[id].name, done)
     f[id] = true
@@ -499,7 +510,7 @@ function explore(s: GameState, id: string) {
     case 'boar':
       if (!f.tracks) return say('树影里', '野猪的獠牙在暗处闪闪发亮。先查清这里发生了什么。')
       if (!f.wolf)
-        return say(roleName(s, 'ranger'), '得想个办法让箭在雾里也能看清楚。去看看那只咬着红布的夜行狼。')
+        return tell('ranger', '得想个办法让箭在雾里也能看清楚。去看看那只咬着红布的夜行狼。')
       return begin(s, id)
     case 'bridge':
       if (!f.boar) return say('悬起的吊桥', '野猪把桥桩当作了磨牙石，得先把它引开。')
@@ -522,8 +533,8 @@ function explore(s: GameState, id: string) {
     case 'mage':
       if (!f.metMage) return scene(s, 'metMage')
       if (!f.armor)
-        return say(
-          pointName(s, 'mage'),
+        return tell(
+          recruit(s, 'mage'),
           f.wheel ? '铜甲兽的弱点就在背后的两片甲壳之间。' : '把水调到第四格，再让白色辐条转到水轮顶端。'
         )
       return scene(s, id)
@@ -547,8 +558,8 @@ function explore(s: GameState, id: string) {
     case 'healer':
       if (!f.metHealer) return scene(s, 'metHealer')
       if (!f.guard)
-        return say(
-          pointName(s, 'healer'),
+        return tell(
+          recruit(s, 'healer'),
           f.organ ? '守卫是铜铸的，雷电应该能让它停下来。' : '谱架上写着前四个音。再唱一次给我听好吗？'
         )
       return scene(s, id)
