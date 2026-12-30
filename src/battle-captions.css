@@ -1,3 +1,9 @@
+.enemybar progress.rescue::-webkit-progress-value {
+  background: #8addb1;
+}
+.enemybar progress.rescue::-moz-progress-bar {
+  background: #8addb1;
+}
 .combat-value {
   position: absolute;
   inset: 0 auto auto 0;

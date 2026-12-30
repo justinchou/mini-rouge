@@ -474,23 +474,27 @@ function fieldBar(s: GameState) {
 }
 export function combat(s: GameState, moves: Move[], skill: Skill | undefined, fast: boolean, actor?: Actor) {
   const b = s.battle!
+  const dragon = b.id === 'dragon'
   const village = ['village', 'forest', 'mill', 'church', 'tower', 'ridge'].includes(s.map)
   if (b.defeated)
     return windowBox(
-      '暂且休息',
+      dragon ? '先避开钟声' : '暂且休息',
       'moon',
       `<div class="reward">${crest}<p>${esc(b.hint)}<br>重新挑战会恢复战前状态。</p>
  ${button('retry', '重新挑战', 'retry', 'gold')}${button('retreat', village ? '回到村庄' : '原地整备', village ? 'home' : 'tent')}</div>`,
       'compact',
       ''
     )
-  const dragon = b.id === 'dragon'
   const bar = b.enemies
     .filter((e) => e.hp > 0)
-    .map(
-      (e) =>
-        `<div class="enemybar"><div class="spread"><b>${esc(e.name)}</b><span>${dragon ? '绳结 ' + b.rope + ' · 卡扣 ' + b.lock : e.hp + ' / ' + e.maxHp}</span></div><progress value="${e.hp}" max="${e.maxHp}"></progress><small class="${e.charge ? 'charge' : ''}">${esc(e.intent.split(' · ')[0])} → ${aimedAt(s, e)}</small></div>`
-    )
+    .map((e) => {
+      const title = dragon ? '营救幼龙' : esc(e.name)
+      const status = dragon ? '绳结 ' + b.rope + ' · 卡扣 ' + b.lock : e.hp + ' / ' + e.maxHp
+      const meter = dragon
+        ? `<progress class="rescue" aria-label="已解开的层数" value="${e.maxHp - b.rope - b.lock}" max="${e.maxHp}"></progress>`
+        : `<progress value="${e.hp}" max="${e.maxHp}"></progress>`
+      return `<div class="enemybar"><div class="spread"><b>${title}</b><span>${status}</span></div>${meter}<small class="${e.charge ? 'charge' : ''}">${esc(e.intent.split(' · ')[0])} → ${aimedAt(s, e)}</small></div>`
+    })
     .join('')
   const order = battleOrder(s)
   const plan = planHint(s, moves)
@@ -512,7 +516,7 @@ export function combat(s: GameState, moves: Move[], skill: Skill | undefined, fa
     })
     .join('')
   let commands = ''
-  if (!actor) commands = button('turn', '确认行动', 'fight', 'gold')
+  if (!actor) commands = button('turn', '确认行动', dragon ? 'hand' : 'fight', 'gold')
   else if (skill)
     commands = skill.targets.map((t) => button('target:' + t.id, esc(t.name), 'target', 'choice')).join('')
   else
