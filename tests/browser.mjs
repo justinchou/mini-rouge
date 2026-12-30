@@ -133,6 +133,32 @@ async function act(type, id) {
   const request = await response('action', () => click(id), type)
   return request.postDataJSON().action
 }
+async function rotateAcross(id) {
+  // 从角色身上拖到另一个按钮上松手，不能触发换职业或结束试穿。
+  const center = async (node) => {
+    const { x, y, width, height } = await node.boundingBox()
+    return { x: x + width / 2, y: y + height / 2 }
+  }
+  const start = await center(page.locator('.turntable-grip'))
+  const end = await center(control(id))
+  if (touch) {
+    const finger = await page.context().newCDPSession(page)
+    try {
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] })
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } finally {
+      await finger.detach()
+    }
+  } else {
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(end.x, end.y, { steps: 3 })
+    await page.mouse.up()
+  }
+  await click('rotate:front')
+  await page.keyboard.press('ArrowLeft')
+}
 async function open(register) {
   const context = await browser.newContext({
     viewport: touch ? { width: 844, height: 390 } : { width: 960, height: 600 },
@@ -164,8 +190,12 @@ async function open(register) {
     assert.equal(state.flags.creating, true)
     const input = page.locator('#creator [name=name]')
     await input.fill(player)
+    await page.keyboard.press('Home')
+    assert.equal(await input.evaluate((el) => el.selectionStart), 0)
     await click('role:ranger')
     await click('role:' + hero)
+    await rotateAcross('role:healer')
+    assert.equal(await control('role:' + hero).getAttribute('aria-pressed'), 'true')
     assert.equal(await input.inputValue(), player)
     await page.waitForTimeout(500)
     await photo('create')
@@ -440,8 +470,15 @@ async function shop() {
   await gotoPoint('mirror')
   await act('choose', 'choose:' + item)
   assert.equal(state.panel.preview, item)
+  const tried = state
+  await rotateAcross('choose:cancel')
   await photo('mirror-preview')
   await act('choose', 'choose:cancel')
+  assert.equal(state.version, tried.version + 1)
+  assert.deepEqual(state.party, tried.party)
+  assert.equal(state.gold, tried.gold)
+  assert.deepEqual(state.position, tried.position)
+  await page.locator('.turntable').waitFor({ state: 'detached' })
   assert.equal(state.party[0].weapon, null)
   await gotoPoint('shop')
   const before = state.gold
