@@ -316,13 +316,13 @@ export function signalEnemies(s: GameState, intro: boolean) {
 export function battleSound(e: BattleEvent, phase: Phase, s: GameState) {
   if (!enabled()) return
   const actor = s.battle?.enemies.find((a) => a.id === e.actor)
-  const side = actor ? 0.21 : -0.21
+  const side = actor || e.kind === 'hazard' ? 0.21 : -0.21
   const pan =
     phase === 'impact' ? (e.kind === 'guard' || e.kind === 'heal' || e.kind === 'item' ? side : -side) : side
   perform(battleLayer.cue(pan, e.group && phase === 'impact' ? 0.81 : 1), e, phase, s)
   if (
     phase === 'impact' &&
-    (e.guarded || e.skill === 'charge' || (e.armorBefore && !e.armorAfter)) &&
+    (e.guarded || e.skill === 'charge' || e.skill === 'bellSurge' || (e.armorBefore && !e.armorAfter)) &&
     !scoreOff
   ) {
     const t = ctx!.currentTime

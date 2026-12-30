@@ -3,6 +3,7 @@ import {
   skillsFor,
   type Enemy,
   type Role,
+  type Battle,
   type GameState,
   type Move,
   type Actor,
@@ -40,6 +41,18 @@ export function setFormation(s: GameState, order: Role[]) {
   forecast(s)
 }
 
+// 存档保留原定的受波及者和强弱，只更新救援提示。
+export function describeBell(b: Battle) {
+  const bell = b.enemies[0]
+  bell.name = fights.dragon.pack[0][1]
+  bell.intent = bell.charge ? '晨钟强震' : '晨钟震荡'
+  b.hint = b.defeated
+    ? '钟声太响了。强震时可以防御，或让战士掩护同伴。'
+    : bell.charge
+      ? '钟槌高高荡起！防御或掩护能减轻震荡。'
+      : fights.dragon.hint
+}
+
 function forecast(s: GameState) {
   const b = s.battle!
   if (b.field) return forecastEncounter(s)
@@ -49,16 +62,9 @@ function forecast(s: GameState) {
     const all = e.kind !== 'dragon' && e.charge && alive.length > 1 && e.maxHp > 120
     const options = targets(s, e)
     e.target = all ? 'all' : options[(b.round + i - 1) % options.length].id
-    e.intent = e.kind === 'dragon' ? (e.charge ? '低头冲锋' : '慌乱挥爪') : e.charge ? '蓄力重击' : '攻击'
+    if (e.kind !== 'dragon') e.intent = e.charge ? '蓄力重击' : '攻击'
   })
-  if (b.id === 'dragon')
-    b.hint =
-      '绳结 ' +
-      b.rope +
-      '　卡扣 ' +
-      b.lock +
-      '　' +
-      (b.enemies[0].charge ? '小心冲锋！战士可以掩护队友。' : '用松解或专属技能解除束缚。')
+  if (b.id === 'dragon') describeBell(b)
 }
 
 export function begin(s: GameState, id: string) {
@@ -140,7 +146,7 @@ function victory(s: GameState) {
   const ending = b.id === 'dragon'
   s.panel = {
     kind: 'victory',
-    title: ending ? '束缚解开了' : f.name + ' · 胜利',
+    title: ending ? '幼龙得救了' : f.name + ' · 胜利',
     text,
     point: b.id,
     step: 0,
@@ -236,7 +242,7 @@ export function turn(s: GameState, moves: Move[]) {
       ev.hp = -n
       ev.kind = 'rescue'
       b.enemies[0].hp = b.rope + b.lock
-      ev.text = prefix + '　' + (part === 'lock' ? '卡扣' : '绳结') + (b[part] ? ' −' + n : ' 已解开')
+      ev.text = prefix + '　' + (part === 'lock' ? '卡扣' : '绳结') + (b[part] ? ' 剩 ' + b[part] + ' 层' : ' 已解开')
     } else {
       const e = b.enemies.find((e) => e.id === target && e.hp > 0) ?? b.enemies.find((e) => e.hp > 0)
       if (!e) continue
@@ -286,6 +292,9 @@ export function turn(s: GameState, moves: Move[]) {
     if (e.hp <= 0 && e.kind !== 'driveBelt') return
     const power = fights[b.id].pack[b.enemies.indexOf(e)][4]
     if (!power) return
+    const bell = b.id === 'dragon'
+    const source = bell ? 'bell' : e.id
+    const caption = bell ? e.intent : e.name + ' · ' + (b.field ? e.intent : e.charge ? '重击' : '攻击')
     const attack = (victim: Actor) => {
       if (victim.hp === 0) return
       const a = cover && cover.hp > 0 ? cover : victim
@@ -294,21 +303,19 @@ export function turn(s: GameState, moves: Move[]) {
       const n = Math.min(a.hp, Math.max(1, Math.round((raw - effectiveDefense(a, shields.has(a.id))) * rate)))
       a.hp -= n
       events.push({
-        actor: e.id,
+        actor: source,
         target: a.id,
         aim: victim.id,
-        group: b.round + '-' + e.id,
+        group: b.round + '-' + source,
         guarded: shields.has(a.id),
         covered: a !== victim,
         fell: !a.hp,
-        skill,
-        kind: 'attack',
+        skill: bell ? (e.charge ? 'bellSurge' : 'bellWave') : skill,
+        kind: bell ? 'hazard' : 'attack',
         hp: -n,
         mp: 0,
         text:
-          e.name +
-          ' · ' +
-          (b.field ? e.intent : e.charge ? '重击' : '攻击') +
+          caption +
           '　' +
           a.name +
           (a !== victim ? ' 掩护' + victim.name : shields.has(a.id) ? ' 格挡' : '') +
@@ -339,6 +346,7 @@ export function turn(s: GameState, moves: Move[]) {
   const noRelief =
     f?.id === 'summitWatch' && survivors.length === 1 && !s.items.herb && survivors[0].id !== 'healer' && !won
   b.defeated = !survivors.length || noRelief || !!(f?.limit && f.misses >= f.limit)
+  if (b.defeated && b.id === 'dragon') describeBell(b)
   if (b.defeated && f)
     b.hint = noRelief
       ? '只剩一人，无法换手接印。先到营火整备。'

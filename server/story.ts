@@ -1,6 +1,6 @@
 import { POINTS, ITEMS, type GameState, type Panel, type Choice } from '../shared/game'
 import { add, consume, rest, join } from './party'
-import { begin } from './battle'
+import { begin, describeBell } from './battle'
 import { check } from './errors'
 import { meet, respond, climb } from './paths'
 import { train, learn } from './runes'
@@ -277,26 +277,26 @@ function stories(s: GameState): Record<string, Speech[]> {
     dragonIntro: [
       [ranger, '看！那么大一口钟，底下怎么只露出那么小一截尾巴？'],
       [mage, '它朝山谷里喊了两声。它一直在找妈妈，想用晨钟让她听见。'],
-      [healer, '钟绳勾住了锁扣。它越挣扎，绳子就缠得越紧！'],
+      [healer, '钟绳勾住了卡扣，勒着它的左翅。你们看，它连动都不敢动。'],
       [ranger, '我可以射断外面的绳结。里边贴着它的翅膀，我怕伤到它。'],
       [mage, '里面有一排铜卡扣。给我一点时间，我能用雷晶把它们一个个震开。'],
-      [healer, '我会照顾大家。如果它害怕了，就让我给它唱那首摇篮曲。'],
+      [healer, '当心头顶！风一吹，歪着的晨钟就晃起来了。钟槌每撞一下，连脚下的石板都在震。'],
       [lead, '等一等。奶奶说过，要是碰到迷路的孩子，就把这个借给它。'],
       ['晨钟碎片', lead + '将小小的铜片贴在幼龙耳边。它眨了眨眼睛，有一滴水珠从鼻尖滚下。'],
-      [lead, '听我说，小家伙。我们来帮你……小心，它吓坏了！'],
+      [lead, '别怕，小家伙。等这一声过去，我们就来帮你解绳子。'],
       [
         '营救幼龙',
-        '目标是解开钟绳和卡扣。所有人都能松解，' +
+        '解开红绳结和铜卡扣。所有人都能松解，' +
           ranger +
           '的穿绳箭和' +
           mage +
-          '的解扣电光更快。冲锋时可让' +
+          '的解扣电光更快。晨钟强震时可让' +
           warrior +
           '掩护。'
       ]
     ],
     ending: [
-      [lead, '轻点，最后一根绳子了。别害怕，已经好了。'],
+      [lead, '好了，晨钟放稳了。来，慢慢把翅膀展开。'],
       [forest, '咦，它在推你的手。它想让你敲钟。'],
       [
         healer,
@@ -317,6 +317,15 @@ function stories(s: GameState): Record<string, Speech[]> {
       ['晨曦村', '第一缕阳光落进面包房。村口的公鸡打了个喷嚏，郑重地宣布新的一天开始了。'],
       ['第一章 · 消失的晨钟', '幼龙找到了回家的路，晨曦村再一次迎来了黎明。']
     ]
+  }
+}
+
+export function refreshRescue(s: GameState) {
+  if (s.battle?.id === 'dragon') describeBell(s.battle)
+  const p = s.panel
+  if (p?.point === 'dragonIntro' || (p?.point === 'ending' && p.step === 0)) {
+    const line = stories(s)[p.point][p.step]
+    if (line) p.text = line[1]
   }
 }
 
@@ -584,7 +593,7 @@ function explore(s: GameState, id: string) {
       if (!f.echo) return say('铜卫长', '守卫面前的石板上写着「请先回答回音石。」')
       return begin(s, id)
     case 'dragon':
-      if (!f.sentinel) return say('塔顶的响动', '是谁在用力晃动沉重的铜钟？守卫挡住了最后一段台阶。')
+      if (!f.sentinel) return say('塔顶的响动', '风里传来一阵急促的钟声。守卫挡住了最后一段台阶。')
       return scene(s, 'dragonIntro')
     case 'watcher':
       return begin(s, id)

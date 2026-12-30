@@ -4,6 +4,7 @@ import { createPool, type RowDataPacket, type ResultSetHeader, type PoolConnecti
 import type { GameState, Command, ApiResponse } from '../shared/game'
 import { check, ApiError } from './errors'
 import { initialAccount, advance } from './engine'
+import { refreshRescue } from './story'
 
 const env = process.env
 const production = env.NODE_ENV === 'production'
@@ -171,6 +172,7 @@ export async function session(token: string, cmd?: Command): Promise<ApiResponse
     check(rows[0], '玩家不存在', 401)
     const { username, version } = rows[0]
     const state: GameState = rows[0].state
+    refreshRescue(state)
     if (!cmd) return { username, state, events: [] }
     check(cmd.username === username, '当前账号已切换，请重新登录', 401)
     const hash = digest(JSON.stringify([cmd.version, cmd.action]))

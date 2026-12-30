@@ -106,11 +106,11 @@ const FIRST_FIGHTS: Record<string, Fight> = {
   },
   dragon: {
     name: '听见你的声音',
-    hint: '救出幼龙！选中绳结与卡扣，先用穿绳箭和解扣电光。',
+    hint: '松开绳结和卡扣，穿绳箭与解扣电光能加快救援。',
     xp: 80,
     gold: 77,
     herb: 1,
-    pack: [['dragon', '幼龙 · 束缚', 22, 0, 31]]
+    pack: [['dragon', '失衡的晨钟', 22, 0, 31]]
   }
 }
 

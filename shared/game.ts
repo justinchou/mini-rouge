@@ -126,7 +126,7 @@ export type BattleEvent = {
   target: string
   skill: string
   text: string
-  kind: 'attack' | 'magic' | 'heal' | 'guard' | 'item' | 'rescue' | 'miss'
+  kind: 'attack' | 'magic' | 'heal' | 'guard' | 'item' | 'rescue' | 'hazard' | 'miss'
   // hp / mp 为本次事件的实际变化量，负值表示扣减
   hp: number
   mp: number
