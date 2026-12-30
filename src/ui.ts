@@ -397,8 +397,8 @@ export function dialogue(s: GameState, last = '') {
   const close = p.canClose ? round('close', 'x', '离开') : ''
   if (p.kind === 'victory')
     return windowBox(
-      '战斗胜利',
-      'win',
+      p.point === 'dragon' ? '晨钟平静了' : '战斗胜利',
+      p.point === 'dragon' ? 'heart' : 'win',
       `<div class="reward">${crest}<h3>${esc(p.title)}</h3><p>${esc(p.text)}</p>${buttons}</div>`,
       'compact',
       ''
