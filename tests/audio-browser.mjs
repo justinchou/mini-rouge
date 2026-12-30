@@ -9,7 +9,7 @@ const browser = await chromium.launch({
 const page = await browser.newPage()
 const failures = []
 page.on('pageerror', (error) => failures.push(error.message))
-await page.route('http://web:5190/src/main.ts', (r) =>
+await page.route('http://web:5190/src/main.ts*', (r) =>
   r.fulfill({ contentType: 'application/javascript', body: 'export {}' })
 )
 await page.routeWebSocket(/^ws:\/\/web:5190\//, () => {})
@@ -329,18 +329,50 @@ try {
     check(starts.length === prior + 3, '林海来信应只有三声高低铃')
     api.playInteraction(signal[1], { ...signal[1], version: 3, panel: null }, { type: 'close' })
     await silent('relayClosed')
+    const elder = { point: 'elder', kind: 'dialog', step: 0, speaker: '村长', text: '你也醒了？' }
+    const group = {
+      point: 'ridgeAside',
+      kind: 'dialog',
+      title: '等车',
+      text: '禾婶「第一趟。」\n阿谷「等一等！」\n石伯「来啦。」\n禾婶「走吧。」'
+    }
+    let scene = at('village')
+    const next = (panel, type = 'next') => {
+      const prev = scene
+      scene = { ...prev, version: prev.version + 1, panel }
+      const count = starts.length
+      api.playInteraction(prev, scene, { type })
+      return starts.length - count
+    }
+    check(next(elder) === 1 && next({ ...elder }) === 0, '同一页重复发言')
+    await wait(240)
+    check(heard() > 0.001, '村长没有发声')
+    stats.elder = heard()
+    check(next(group) === 3, '同页三人各出声一次')
+    const queue = starts.slice(-3)
+    check(queue[2] - queue[1] > 0.33 && queue[1] - queue[0] > 0.33, '多人发言重叠')
+    check(next({ ...elder, step: 1, speakerRole: 'hero' }) === 1, '取名村长的主角没有出声')
+    check(next({ point: 'seal', speaker: '提灯', text: '铜片轻轻一震。' }) === 0, '旁白误出声')
+    await silent('fastForward')
+    next(group)
+    next(null, 'close')
+    await silent('dialogueClosed')
+    check(next(elder, 'resume') === 0, '读档重复发言')
+    next(group)
     const step = () => footfall({ kind: 'land', foot: 'both', surface: 'wood', variant: 'hero' })
     update(0)
     step()
     api.sound('bell')
     api.toggleMix('effects')
     const n = starts.length
+    next(elder)
     update(0)
     step()
     api.battleSound(event, 'impact', battle)
     check(n === starts.length, '静音仍生成音源')
     await silent('effectsOff')
     api.toggleMix('effects')
+    next(group)
     update(0)
     check(loops() === 1, '解除静音后未恢复')
     api.toggleAudio()
@@ -353,6 +385,7 @@ try {
     api.battleSound(event, 'impact', battle)
     api.clearBattleSounds()
     await silent('skip')
+    next(elder)
     api.sound('reply')
     update(0)
     Object.defineProperty(document, 'hidden', { value: true, configurable: true })

@@ -2,9 +2,11 @@ import type { Action, BattleEvent, GameState, Pos } from '../shared/game'
 import { onFootfall } from './motion/events'
 import { Ambience } from './audio/ambience'
 import { perform, warning, type Phase } from './audio/combat'
+import { greeting } from './audio/greetings'
 import { interaction } from './audio/interaction'
 import { Layer } from './audio/mix'
 import { steps } from './audio/steps'
+import { speakerOnRight, spokenBy, type Speaker } from './dialogue'
 import { scoreFor, timbres, type Voice } from './score'
 
 export let muted = localStorage.getItem('mr-silent') === '1'
@@ -22,6 +24,9 @@ let cursor = 0,
 let track = scoreFor('village')
 let bellsEnd = 0
 let preview: Layer
+let speech: Layer
+let lastSpeech = -Infinity
+const turns = new Map<Speaker, number>()
 const hz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12)
 
 function channel(parent: AudioNode) {
@@ -168,7 +173,9 @@ export function resetEffects() {
   if (!ctx) return
   stopAmbience()
   clearBattleSounds()
-  for (const layer of [objects, ui, signals, preview]) layer.stop(document.hidden)
+  for (const layer of [objects, ui, signals, preview, speech]) layer.stop(document.hidden)
+  lastSpeech = -Infinity
+  turns.clear()
   if (bellsEnd > ctx.currentTime) cursor = ctx.currentTime + 0.03
   bellsEnd = 0
 }
@@ -180,6 +187,38 @@ export function updateAmbience(s: GameState, position: Pos, dt: number) {
 onFootfall((e) => {
   if (enabled()) steps(walking.cue(e.foot === 'both' ? 0 : e.foot === 'L' ? -0.094 : 0.094, 0.55), e)
 })
+
+function dialogue(before: GameState, after: GameState) {
+  const old = before.panel,
+    p = after.panel
+  if (
+    p &&
+    old &&
+    p.point === old.point &&
+    p.step === old.step &&
+    p.text === old.text &&
+    p.title === old.title &&
+    p.speaker === old.speaker &&
+    p.speakerRole === old.speakerRole
+  )
+    return
+  speech.stop()
+  if (!p || p.cue || after.battle || bellsEnd > ctx!.currentTime) return
+  const speakers = [...new Set(spokenBy(after))]
+  if (!speakers.length) return
+  // 快进时延后起音。若下一页已经翻过，就随整层撤销待播的声音。
+  const now = ctx!.currentTime
+  let delay = now - lastSpeech < 0.34 ? 0.24 : 0.055
+  lastSpeech = now
+  const play = speech.cue()
+  for (const id of speakers) {
+    const turn = turns.get(id) ?? 0
+    const buffer = greeting(ctx!, id, turn, p.point === 'elder' && p.step === 3)
+    play(buffer, 0.235, 1, delay, speakerOnRight(speakers, after.party[0].id, id) ? 0.12 : -0.12)
+    delay += buffer.duration + 0.14
+    turns.set(id, turn + 1)
+  }
+}
 
 export function playInteraction(before: GameState, after: GameState, action: Action) {
   if (
@@ -224,6 +263,7 @@ export function playInteraction(before: GameState, after: GameState, action: Act
     point === 'capitalDrum'
   if (repeatable || action.type === 'close') signals.stop()
   interaction((repeatable ? signals : objects).cue(), before, after, action)
+  dialogue(before, after)
 }
 
 export function sound(kind: string, audition = false) {
@@ -279,6 +319,7 @@ export function resume() {
     ui = new Layer(ctx, fx)
     preview = new Layer(ctx, fx)
     signals = new Layer(ctx, fx)
+    speech = new Layer(ctx, fx)
     ambience = new Ambience(ctx, fx)
     mix()
     window.setInterval(play, 65)
