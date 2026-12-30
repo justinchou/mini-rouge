@@ -273,13 +273,17 @@ export class Stage {
             ? 0.03
             : s.room && !npc
               ? 2.65
-              : id === 'dragon'
-                ? 3.2
-                : npc
-                  ? 2.16
-                  : landmark.kind === 'enemy'
-                    ? 1.94
-                    : 1.4
+              : id === 'altar' || id === 'echo'
+                ? 3.05
+                : id === 'wheel'
+                  ? 5.25
+                  : id === 'dragon'
+                    ? 3.2
+                    : npc
+                      ? 2.16
+                      : landmark.kind === 'enemy'
+                        ? 1.94
+                        : 1.4
       })
     }
     this.marks.sort((a, b) => Number(current.includes(b.point.id)) - Number(current.includes(a.point.id)))
