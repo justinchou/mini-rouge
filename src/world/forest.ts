@@ -2,6 +2,7 @@ import { Clay, TAU } from './clay'
 import { Garden, ground, path, patch, boulder, pine, rim, river } from './land'
 import { cottage, chest, lamp, gate, fence, towerSpire } from './village'
 import { wheel } from './mill'
+import { fullSpeed, wheels, wheelSpeed } from '../waterwheel'
 import { gear, brass, ink, oak, part, motion, cable, rimGold } from './workshop'
 
 export function sign(g: Garden, x: number, z: number) {
@@ -151,6 +152,40 @@ function churchExterior(g: Garden, x: number, z: number) {
   g.glow([x, 4.16, z + 3.71], 4.78)
 }
 
+function millApproach(g: Garden) {
+  const { x, z } = wheels.forest
+  const b = g.land
+  // 东侧石砌引水口，西侧木桥通向磨坊门廊。
+  river(g, -13.33, z, 21.48, 3.92)
+  b.box(0x1c3042, [-2.69, 0.17, z], [0.16, 1.14, 2.32])
+  b.box(0x928782, [-2.76, 0.75, z], [0.75, 0.21, 3.93])
+  const inlet = part(g, 'Inlet', [-2.8, -0.19, z], (b) => {
+    b.box(0x2f9db5, [-0.41, 0.146, 0], [1.1, 0.126, 2.24], [0, 0, 0.46])
+    for (let j = -5; j <= 5; j++) {
+      b.bud(j % 2 ? 0x83e5ed : 0x46bdd6, [-0.43, 0.203, j * 0.2], [0.53, 0.051, 0.081], [0, 0, 0.46])
+      b.bud(0xa9f6ff, [-0.96 - 0.1 * Math.cos(j), 0.023, j * 0.203], [0.29, 0.057, 0.103])
+    }
+  })
+  let flow = 1
+  g.sync.push((s) => {
+    flow = wheelSpeed(s) / fullSpeed
+  })
+  g.ticks.push((t) => {
+    inlet.visible = flow > 0
+    inlet.scale.y = flow * (1 + 0.08 * Math.sin(t * 7))
+  })
+  for (const d of [-1, 1]) {
+    b.box(0x586372, [-2.77, 0.17, z + d * 1.52], [0.63, 1.16, 0.81])
+    for (let i = 0; i < 19; i++)
+      b.box(i % 3 ? 0x78838a : 0x627480, [-3.43 - i * 0.85, -0.19, z + d * 1.88], [0.83, 0.41, 0.29])
+    fence(g, -10.3 + d * 1.07, -12.52, -10.3 + d * 1.07, -16.19, 3)
+  }
+  for (let i = 0; i < 12; i++)
+    b.box(i % 2 ? 0xbc814d : 0x9b693e, [-10.3, -0.065, z - 1.98 + i * 0.36], [2.22, 0.2, 0.35])
+  cottage(g, -10.3, -19.48, 0, 1, 0)
+  wheel(g, x, z, true)
+}
+
 export function forest(g: Garden) {
   const paths = [
     path(1.64, [0, 18], [-1, 12], [-6, 8], [-2, 4], [0, 2], [0, -6.21]),
@@ -159,7 +194,9 @@ export function forest(g: Garden) {
     path(1.2, [-1, 12], [5, 9], [8, 3], [0, 2])
   ]
   ground(g, paths, 'dusk', [-24, 24, 0, 23])
-  ground(g, paths, 'dusk', [-24, 24, -23, -5])
+  ground(g, paths, 'dusk', [-24, 24, -12.5, -5])
+  ground(g, paths, 'dusk', [-2.66, 24, -23, -12.5])
+  ground(g, paths, 'dusk', [-24, -2.66, -23, -16.26])
   river(g, 0, -2.5, 48, 5.4)
   for (const bank of [0, -5]) {
     for (let i = -31; i < 32; i++) {
@@ -174,8 +211,7 @@ export function forest(g: Garden) {
   sign(g, 0, -9.43)
   gate(g, 0, -14.42)
   towerSpire(g, -0.045, 0, -19, 0.79)
-  cottage(g, -10, -17, 0.27, 1, 0)
-  wheel(g, -8.33, -13.212, true)
+  millApproach(g)
   churchExterior(g, 10, -17)
   const flood = part(g, 'Flood', [8.16, 0, -10.128], (b) => {
     for (let i = 0; i < 63; i++) {
@@ -210,7 +246,7 @@ export function forest(g: Garden) {
   lamp(g, -2.47, 0.97, 2.27)
   lamp(g, 2.43, -6.45, 2.34, -1)
   lamp(g, -3.82, 11.53, 2.17)
-  lamp(g, -8.84, -11.57, 2.25)
+  lamp(g, -11.83, -11.69, 2.25, 1)
   lamp(g, 8.51, -11.41, 2.31, -1)
   fence(g, -2.67, -5.32, -5.86, -5.35, 3)
   fence(g, 2.67, -5.32, 5.86, -5.35, 3)
@@ -219,7 +255,6 @@ export function forest(g: Garden) {
     [-7.91, 12.78],
     [-10.27, 7.45],
     [-9.45, 2.21],
-    [-4.96, -12.5],
     [4.68, -12.81],
     [9.86, 13.54],
     [11.96, 9.64],
@@ -279,10 +314,11 @@ export function forest(g: Garden) {
   g.states.mushroom = (s) => {
     mushrooms.visible = gleam.visible = s !== 'done'
   }
-  rim(g, 13, 17)
+  rim(g, 13, 17, 0, (x, z) => x < -2 && z < -12 && z > -21)
   return (x: number, z: number) =>
     Math.abs(x) <= 11.44 &&
     Math.abs(z) <= 15.61 &&
+    (z > -12.18 || x > -2.11 || Math.abs(x + 10.3) < 0.75) &&
     (z >= 0.34 || z <= -5.34 || (open() && Math.abs(x) < 1.19)) &&
     g.free(x, z)
 }

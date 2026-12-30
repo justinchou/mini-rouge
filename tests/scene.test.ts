@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { test, after } from 'node:test'
+import { Mesh, Raycaster, Vector3 } from 'three'
 import { createWorld, type World } from '../src/world'
+import { environment } from '../src/audio/ambience'
+import { waterline } from '../src/world/land'
 import { pathTo, distance } from '../src/path'
 import { initialState } from '../server/journey'
 import type { GameState, Pos } from '../shared/game'
@@ -163,6 +166,68 @@ test('吊桥在首个答复动作脱环落地，过桥之后可辨两处出口�
     loaded.dispose()
   } finally {
     w.dispose()
+  }
+})
+
+test('林间引水渠、磨坊及战场的轮叶全程浸水，水声随闸门与水花变化', () => {
+  for (const [map, mode] of [
+    ['forest', 'explore'],
+    ['mill', 'explore'],
+    ['mill', 'battle']
+  ] as const) {
+    const s = initialState()
+    s.map = map
+    const w = createWorld(map, mode, undefined, s)
+    try {
+      const rotor = w.scene.getObjectByName('Waterwheel') as Mesh
+      const spray = w.scene.getObjectByName('Spray')!
+      const { x, y, z } = rotor.position
+      w.scene.updateMatrixWorld()
+      const down = new Vector3(0, -1, 0)
+      const surfaces = w.scene.children.filter((obj) => obj instanceof Mesh)
+      for (const dx of [-2.56, 0, 2.56])
+        for (const dz of [-0.78, 0.78]) {
+          const ray = new Raycaster(new Vector3(x + dx, 0.1, z + dz), down, 0, 0.4)
+          const hits = ray.intersectObjects(surfaces, false)
+          assert.ok(hits.some((hit) => Math.abs(hit.point.y - waterline) < 0.001))
+          assert.ok(hits.every((hit) => hit.object.name !== 'Terrain'))
+        }
+      const vertices = rotor.geometry.getAttribute('position')
+      for (let i = 0; i < 20; i++) {
+        w.update(0.04, i * 0.04)
+        const a = rotor.rotation.z
+        let bottom = y
+        for (let j = 0; j < vertices.count; j++)
+          bottom = Math.min(bottom, y + vertices.getX(j) * Math.sin(a) + vertices.getY(j) * Math.cos(a))
+        assert.ok(bottom < waterline - 0.3)
+      }
+      assert.ok(spray.visible && rotor.rotation.z < 0)
+      if (mode === 'explore') {
+        assert.equal(w.canWalk(x, z), false)
+        const sources: Pos[] = []
+        environment(s, { x, z }, (id, _, x, z) => {
+          if (id === 'wheel') sources.push({ x, z })
+        })
+        assert.deepEqual(sources, [{ x, z }])
+      }
+      if (map === 'forest') {
+        assert.equal(w.canWalk(-10.3, z), true)
+        assert.equal(w.surface!({ x: -10.3, z }), 'wood')
+        assert.equal(w.canWalk(-8, z), false)
+        assert.equal(w.canWalk(-4, z), false)
+      }
+      const shut = { ...s, flags: { sluice: true }, puzzle: { sluice: 4 } }
+      w.syncState!(shut, s)
+      for (let i = 0; i < 50; i++) w.update(0.04, i * 0.04)
+      assert.equal(spray.visible, false)
+      assert.ok(Math.abs(Math.cos(rotor.rotation.z) + 1) < 0.001)
+      w.syncState!({ ...shut, flags: { ...shut.flags, mage: true } }, shut)
+      const angle = rotor.rotation.z
+      w.update(0.1, 2.1)
+      assert.ok(spray.visible && rotor.rotation.z < angle)
+    } finally {
+      w.dispose()
+    }
   }
 })
 

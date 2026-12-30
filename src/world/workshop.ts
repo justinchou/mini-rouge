@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Clay, TAU, type V } from './clay'
 import { brush } from './pigment'
-import type { Garden } from './land'
+import { waterline, type Garden } from './land'
 
 export const brass = 0xd9984b,
   bronze = 0x975936,
@@ -139,29 +139,33 @@ export function bench(g: Garden, x: number, z: number, width: number, depth: num
 }
 
 // 喷流离轮后沿重力抛物线散开，每滴各有速度和相位。
-export function spray(g: Garden, x: number, z: number, width: number) {
+export function spray(g: Garden, x: number, z: number) {
   const geo = new T.BufferGeometry()
   const pos = new T.BufferAttribute(new Float32Array(3 * 66), 3)
   const drops = Array.from({ length: 66 }, () => [g.rand(), g.rand(), g.rand(), g.rand()])
   geo.setAttribute('position', pos)
   const foam = new T.Points(
     geo,
-    new T.PointsMaterial({ size: 0.071, color: 0xc9f8ff, transparent: true, depthWrite: false })
+    new T.PointsMaterial({ size: 0.102, color: 0xc9f8ff, transparent: true, depthWrite: false })
   )
-  foam.position.set(x, -0.19, z)
+  foam.position.set(x, waterline + 0.02, z)
   foam.name = 'Spray'
   g.scene.add(foam)
-  g.ticks.push((t) => {
+  return (phase: number, drive: number) => {
+    foam.visible = drive > 0.01
+    if (!foam.visible) return
+    foam.material.opacity = Math.sqrt(drive)
     drops.forEach(([a, b, c, d], i) => {
-      const f = (a + t * (0.84 + d)) % 1
+      const f = phase + a * 0.78 - Math.floor(phase + a * 0.78)
+      // 右侧入水溅起细沫，左侧轮叶带起水珠，沿水流抛向下游。
+      const exit = i % 3 !== 0
       pos.setXYZ(
         i,
-        (b - 0.5) * width + f * (c - 0.79),
-        f * (1 - f) * (0.66 + d * 1.76),
-        (c - 0.5) * width * 0.4 + f * 0.65
+        (exit ? -1.19 : 1.19) + (b - 0.5) * 0.41 - f * (exit ? 0.5 + b : 0.52),
+        f * (1 - f) * (0.81 + d * (exit ? 2.03 : 0.71)) * drive,
+        (c - 0.5) * (1.52 + f * 0.86)
       )
     })
     pos.needsUpdate = true
-  })
-  return foam
+  }
 }

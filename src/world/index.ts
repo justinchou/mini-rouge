@@ -138,7 +138,7 @@ const entrances: Record<FirstMap, Record<string, Pos>> = {
 const exhibits: Record<string, Shot> = {
   seal: shot([4.66, 2.573, 8.473], [2.386, 1.285, 5.689]),
   sluice: shot([3.811, 2.49, -1.174], [5.09, 1.17, -5.831], 44),
-  wheel: shot([-3.81, 3.416, -0.777], [-4.66, 1.393, -7.44], 45),
+  wheel: shot([-5.24, 3.57, -1.14], [-4.66, 1.57, -7.81], 48),
   organ: shot([0.534, 2.667, -5.421], [0, 1.146, -9.101], 46),
   star: shot([-7.421, 2.841, 5.534], [-9, 1.244, 2], 42),
   echo: shot([8.044, 2.841, 0.77], [9, 1.241, -3.28], 43),
@@ -154,6 +154,21 @@ function firstCamera(s: GameState, hero?: Pos) {
   if (p) {
     if (p.point === 'bridge' && p.step >= 4) return shot([0, 5.461, 1.981], [0, 1.376, -13], 54)
     return exhibits[p.point]
+  }
+  if (
+    hero &&
+    ((s.map === 'forest' && s.flags.bridge && hero.x < -3.821 && hero.z < -6) ||
+      (s.map === 'mill' && hero.z < 1 && hero.z > -9))
+  ) {
+    const d =
+      s.map === 'forest'
+        ? Math.min(1, (-hero.x - 3.821) * 0.39, (-hero.z - 6) * 0.38)
+        : Math.min(1, (1 - hero.z) * 0.38, (hero.z + 9) * 0.4)
+    return shot(
+      [hero.x, 10.8 - d, hero.z + 10.1 + d * 0.5],
+      [hero.x, 0.77 * d, hero.z - d * 2.1],
+      42 + 4 * d
+    )
   }
   if (
     s.map === 'forest' &&
@@ -229,6 +244,7 @@ export function createWorld(
       cameraShot: mode === 'explore' ? (s, hero) => cameraShot?.(s, hero) ?? firstCamera(s, hero) : undefined,
       surface: ({ x, z }) => {
         if (map === 'church' || map === 'tower') return 'stone'
+        if (map === 'forest' && x < -9 && z <= -12.3) return 'wood'
         if ((map === 'forest' && z <= 0 && z >= -5) || (map === 'mill' && z <= -5.6 && z >= -10.8))
           return 'wood'
         if (map === 'village' && Math.abs(Math.hypot(x, z) - 2.6) < 0.35) return 'stone'

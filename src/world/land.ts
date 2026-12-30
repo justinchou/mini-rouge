@@ -246,12 +246,13 @@ export function ground(
   }
 }
 
-export function rim(g: Garden, rx: number, rz: number, center = 0) {
+export function rim(g: Garden, rx: number, rz: number, center = 0, clear?: (x: number, z: number) => boolean) {
   for (let i = 0; i < 104; i++) {
     const a = (i * TAU) / 104
     const m = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)))
     const x = Math.cos(a) * m * (rx + g.rand() * 4)
     const z = Math.sin(a) * m * (rz + g.rand() * 4) + center
+    if (clear?.(x, z)) continue
     const f = z > rz * 0.45 + center && Math.abs(x) < rx + 1
     if (f) {
       patch(g, x, z, 0.45 + g.rand())
@@ -266,9 +267,10 @@ export function rim(g: Garden, rx: number, rz: number, center = 0) {
   }
 }
 
+export const waterline = -0.22
 export function river(g: Garden, x: number, z: number, width: number, depth: number) {
   const color = 0x257f96
-  g.land.box(color, [x, -0.35, z], [width, 0.26, depth])
+  g.land.box(color, [x, waterline - 0.13, z], [width, 0.26, depth])
   const waves = new Clay()
   for (let i = 0; i < width * depth * 1.4; i++) {
     const a = x + (g.rand() - 0.5) * width * 0.99,
@@ -276,7 +278,7 @@ export function river(g: Garden, x: number, z: number, width: number, depth: num
     const white = g.rand() < 0.24
     waves.bud(
       white ? 0x9fdedc : 0x3599a9,
-      [a, -0.195, b],
+      [a, waterline + 0.025, b],
       [0.07 + g.rand() * 0.5, 0.027 + g.rand() * 0.015, 0.04 + g.rand() * 0.07],
       [0, g.rand() * 0.34, 0]
     )

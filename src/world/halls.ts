@@ -1,5 +1,5 @@
 import { Clay, TAU } from './clay'
-import { Garden, ground, path, patch, pine, boulder } from './land'
+import { Garden, ground, path, patch, pine, boulder, river } from './land'
 import { chest, lantern, lamp, cottage } from './village'
 import { part, brass, rimGold, ink, iron, cable, gear } from './workshop'
 import { wheel } from './mill'
@@ -425,23 +425,31 @@ export function arena(g: Garden, map: string) {
       for (let j = 0; j < 4; j++) candle(g, d * (4.24 + 0.43 * j), -4.12 + 0.26 * j, 1.34 + 0.11 * j)
     }
   } else {
-    ground(g, [path(5.15, [-2, 0], [2, 0.001])], 'grass', [-16, 16, -15, 14])
-    if (map === 'mill' || map === 'village') cottage(g, -4.49, -9.29, 0.33, 1.24, 0)
-    if (map === 'mill') wheel(g, 3.61, -6.98, true)
+    const race = map === 'mill'
+    ground(g, [path(5.15, [-2, 0], [2, 0.001])], 'grass', [-16, 16, race ? -5.85 : -15, 14])
+    if (map === 'village') cottage(g, -4.49, -9.29, 0.33, 1.24, 0)
+    if (race) {
+      ground(g, [], 'grass', [-16, 16, -17, -9.75])
+      river(g, 0, -7.8, 32, 4.03)
+      cottage(g, -4.49, -13.41, 0.12, 1.07, 0)
+      wheel(g, 3.61, -7.8, true)
+    }
     for (const d of [-1, 1]) {
-      lamp(g, d * 5, -3.721, 2.62, -d)
+      lamp(g, race && d > 0 ? 5.89 : d * 5, -3.721, 2.62, -d)
       for (let i = 0; i < 12; i++) {
         const x = d * (i * 0.77 + 1.61),
           z = -5.68 + Math.abs(x) * 0.112
-        if (i % 3 === 1) boulder(g, x, z, 0.48 + g.rand())
-        patch(g, x + 0.2, z + 0.18, g.rand() + 0.58)
+        const height = race && x > 0 && x < 5.78 ? 0.11 : 1
+        if (i % 3 === 1) boulder(g, x, z, (0.48 + g.rand()) * height)
+        patch(g, x + 0.2, z + 0.18, (g.rand() + 0.58) * height)
       }
       for (let i = 0; i < 22; i++) {
         const x = d * (5.78 + g.rand() * 7.2),
           z = g.rand() * 12 - 9
-        pine(g, x, z, 3.12 + g.rand() * 4.86)
+        if (!race || z > -5.2) pine(g, x, z, 3.12 + g.rand() * 4.86)
       }
     }
-    for (let i = 0; i < 34; i++) pine(g, (g.rand() - 0.5) * 25, -6.84 - g.rand() * 7, 2.65 + g.rand() * 5.43)
+    for (let i = 0; i < 34; i++)
+      pine(g, (g.rand() - 0.5) * 25, (race ? -14 : -6.84) - g.rand() * 7, 2.65 + g.rand() * 5.43)
   }
 }

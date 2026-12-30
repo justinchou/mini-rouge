@@ -451,7 +451,9 @@ export class Stage {
           : panel?.point === 'mirror'
             ? shot([2.48, 1.41, 2.37], [2.56, 0.97, -1.02], 41)
             : door
-              ? shot([door.x + 1.56, 2.36, door.z + 4.1], [door.x, 1.19, door.z - 0.32], 39)
+              ? door.id === 'machineDoor'
+                ? shot([door.x + 0.93, 2.16, door.z + 3.24], [door.x, 1.19, door.z - 0.52], 44)
+                : shot([door.x + 1.56, 2.36, door.z + 4.1], [door.x, 1.19, door.z - 0.32], 39)
               : s && !this.playback
                 ? (this.cast.releaseShot ?? this.w.cameraShot?.(s, this.position))
                 : undefined

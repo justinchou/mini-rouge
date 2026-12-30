@@ -1,4 +1,5 @@
 import type { GameState, Pos } from '../../shared/game'
+import { blades, fullSpeed, wheels, wheelSpeed } from '../waterwheel'
 import { sample, type Material } from './materials'
 import { Layer } from './mix'
 
@@ -27,10 +28,9 @@ export function environment(s: GameState, p: Pos, emit: Emit) {
   }
   if (s.map === 'mill' || s.map === 'forest') {
     const far = s.map === 'forest'
-    const x = far ? -8.33 : -4.66,
-      z = far ? -13.21 : -6.04
+    const { x, z } = wheels[s.map]
     const removed = f.wheel || s.puzzle.wheel === 0
-    const pressure = f.mage ? 0.66 : f.sluice ? (removed ? 0.055 : 0.27) : 1 - (s.puzzle.sluice || 0) * 0.042
+    const pressure = wheelSpeed(s) / fullSpeed || (removed ? 0.055 : 0.27)
     emit('wheel', 'rain', x, z, far ? 8.5 : 12, pressure * (far ? 0.14 : 0.245), 0.7 + 0.34 * pressure)
     if (far) {
       emit('river', 'surf', p.x, -2.5, 5, 0.101, 0.88)
@@ -149,19 +149,17 @@ export class Ambience {
       approach(loop.stereo.pan, pan)
       approach(loop.voice.playbackRate, rate)
       if (key === 'wheel') {
-        // 对应八片辐条，修好后转速减半。手推模式只有滴水，操作声由交互发出。
-        this.paddle -= Math.min(dt, 0.12)
+        // 依照积累的转角打水，手推时只剩滴水声。
+        const speed = wheelSpeed(s)
+        this.paddle -= Math.min(dt, 0.12) * (speed ? speed * blades / (2 * Math.PI) : 1 / 1.48)
         if (this.paddle <= 0) {
           const play = this.beats.cue(pan)
-          if (!s.flags.sluice || s.flags.mage) {
+          if (speed) {
             play('wood', gain * 0.29, 0.57 + Math.random() * 0.15)
             play('splash', gain * 0.47, 0.71 + Math.random() * 0.14, 0.048)
             play('hinge', gain * 0.12, 0.55, 0.079)
-            this.paddle = Math.PI / 4 / (s.flags.mage ? 0.435 : 0.87)
-          } else {
-            play('bubble', gain * 0.89, 1.35)
-            this.paddle = 1.48
-          }
+          } else play('bubble', gain * 0.89, 1.35)
+          this.paddle += 1
         }
       }
     })

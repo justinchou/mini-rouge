@@ -1,5 +1,6 @@
 import { Clay, TAU } from './clay'
-import { Garden, ground, boulder, path, rim, river, patch } from './land'
+import { Garden, ground, boulder, path, rim, river, patch, waterline } from './land'
+import { blades, fullSpeed, wheels, wheelSpeed } from '../waterwheel'
 import { cottage, lamp, chest, fence } from './village'
 import { motion, spray, part, brass, rimGold, ink, iron } from './workshop'
 
@@ -24,48 +25,98 @@ export function wheel(g: Garden, x: number, z: number, distant = false) {
     w = new Clay()
   const wood = 0x874f30,
     bands = 0x503733
-  b.bar(bands, [x, 1.97, z - 2], [x, 1.97, z + 1.12], 0.172)
+  const hub = waterline + 1.77
+  b.bar(bands, [x, hub, z - 1.28], [x, hub, z + 1.28], 0.172)
   for (const d of [-1, 1]) {
-    b.beam(wood, [x + d * 1.16, -0.29, z + 1.06], [x, 1.96, z + 1.06], 0.205)
+    const support = z + d * 1.23
+    // 斜撑位于相邻辐条的夹角中间，八个停位都能看清白色指针。
+    for (const side of [-1, 1]) {
+      const foot = x + side * 0.71
+      b.box(0x63788b, [foot, -0.22, support], [0.54, 0.69, 0.46])
+      b.box(0xc4b59a, [foot, 0.12, support], [0.58, 0.12, 0.51])
+      b.beam(iron, [foot, 0.11, support], [x, hub, support], 0.255)
+      const front = support + d * 0.144
+      b.beam(0xd69451, [foot, 0.15, front], [x, hub, front], 0.152, 0.044)
+      for (const t of [0.16, 0.7])
+        b.bud(
+          rimGold,
+          [foot + (x - foot) * t, 0.15 + (hub - 0.15) * t, front + d * 0.035],
+          [0.063, 0.063, 0.045]
+        )
+    }
+    b.cylinder(iron, [x, hub, support], 0.336, 0.336, 0.36, 12, [1.57, 0, 0])
+    b.ring(brass, [x, hub, support + d * 0.18], 0.277, 0.051)
+    b.cylinder(rimGold, [x, hub, support + d * 0.222], 0.141, 0.141, 0.116, 6, [1.57, 0, 0])
     w.ring(wood, [0, 0, d * 0.684], 1.96, 0.162, undefined, 24)
     w.ring(bands, [0, 0, d * 0.779], 2.01, 0.063, undefined, 24)
     w.cylinder(wood, [0, 0, d * 0.679], 0.48, 0.48, 0.275, 12, [1.57, 0, 0])
-    for (let i = 0; i < 12; i++) {
-      const a = (TAU * i) / 12,
+    for (let i = 0; i < blades; i++) {
+      const a = (TAU * i) / blades,
         u = Math.cos(a),
         v = Math.sin(a)
-      if (d > 0) w.box(0xa96838, [u * 2, v * 2, 0], [0.496, 0.133, 1.52], [0, 0, a])
+      if (d > 0) {
+        w.box(0xa96838, [u * 2, v * 2, 0], [0.496, 0.133, 1.52], [0, 0, a])
+        w.box(0x425453, [u * 2.19, v * 2.19, 0], [0.044, 0.147, 1.518], [0, 0, a])
+      }
       w.beam(
-        i === 3 ? 0xfff6cf : wood,
+        i === blades / 4 ? 0xfff6cf : wood,
         [0.25 * u, 0.25 * v, d * 0.663],
         [1.96 * u, 1.96 * v, d * 0.663],
         0.157,
         0.174
       )
       w.bud(0xf6b65a, [u * 1.878, v * 1.878, d * 0.832], [0.055, 0.055, 0.037])
-      w.box(0x425453, [u * 2.19, v * 2.19, 0], [0.044, 0.122, 1.518], [0, 0, a])
     }
   }
-  b.cylinder(0xd89949, [x, 1.96, z + 1.18], 0.256, 0.256, 0.285, 8, [1.57, 0, 0])
   const mesh = w.mesh()
   mesh.name = 'Waterwheel'
-  mesh.position.set(x, 1.96, z)
+  mesh.position.set(x, hub, z)
   g.scene.add(mesh)
-  const mist = spray(g, x, z + 1.34, 2.12)
-  if (distant) {
-    mist.position.y = 0.03
-    g.ticks.push((t) => (mesh.rotation.z = t * 0.43))
-    return
-  }
+  g.block(x, z, 2.39, 1.42)
+  const mist = spray(g, x, z)
+  const wake = part(g, 'Wake', [x, waterline + 0.032, z], (b) => {
+    for (let i = 0; i < 42; i++) {
+      const u = i % 3 ? -1 : 1
+      b.bud(
+        i % 4 ? 0x58c9d7 : 0xc2fcff,
+        [u * (0.83 + g.rand() * (u < 0 ? 2.19 : 1.24)), 0.012 * g.rand(), (g.rand() - 0.5) * 2.28],
+        [0.19 + g.rand() * 0.42, 0.036, 0.048 + g.rand() * 0.11]
+      )
+    }
+  })
+  let speed = fullSpeed,
+    rpm = speed,
+    angle = 0
+  g.sync.push((s, before) => {
+    speed = wheelSpeed(s)
+    angle = (-(s.puzzle.wheel ?? 4) * TAU) / blades
+    if (!before) {
+      rpm = speed
+      if (!speed) mesh.rotation.z = angle
+    }
+  })
+  g.ticks.push((_, dt) => {
+    rpm += (speed - rpm) * (1 - Math.exp(-4 * dt))
+    const diff = angle - mesh.rotation.z
+    mesh.rotation.z += speed
+      ? -dt * rpm
+      : Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-7 * dt))
+    const phase = (-mesh.rotation.z * blades) / TAU
+    mist(phase, rpm / fullSpeed)
+    wake.visible = rpm > 0.01
+    wake.scale.z = (0.92 + 0.09 * Math.cos(phase * TAU)) * Math.sqrt(rpm / fullSpeed)
+    wake.position.x = x - 0.12 * Math.sin(phase * TAU)
+  })
+  if (distant) return
   const wand = part(g, 'Staff', [0, 0, 0], (b) => {
-    b.bar(0xd19a54, [0, 0.447, 0.925], [0, 1.71, 0.925], 0.034, 0.056)
-    b.ring(rimGold, [0, 1.836, 0.916], 0.26, 0.034)
+    b.bar(0xd19a54, [0, 0.447, 0.925], [0, 1.36, 0.925], 0.034, 0.048)
+    b.ring(rimGold, [0, 1.54, 0.916], 0.216, 0.034)
   })
   const gem = part(
     g,
     'Thunder',
     [0, 0, 0],
-    (b) => b.rock(0x83dfff, [0, 1.87, 0.925], [0.17, 0.251, 0.17]),
+    (b) => b.rock(0x83dfff, [0, 1.54, 0.925], [0.153, 0.21, 0.143]),
     true
   )
   mesh.add(wand, gem)
@@ -75,35 +126,13 @@ export function wheel(g: Garden, x: number, z: number, distant = false) {
     b.bud(rimGold, [0, 0, 0.103], [0.172, 0.182, 0.095])
   })
   shield.rotation.y = -0.41
-  let speed = 0.87
-  let manual = false,
-    rpm = speed,
-    angle = 0
-  g.sync.push((s, before) => {
+  g.sync.push((s) => {
     const f = s.flags
     const removed = !!(f.wheel || s.puzzle.wheel === 0)
     gem.visible = !removed
     shield.visible = s.party[0]?.id === 'mage' && !removed
     wand.visible = !shield.visible && !removed
-    manual = !!f.sluice && !f.mage
-    speed = f.mage ? 0.435 : manual ? 0 : 0.87
-    angle = (-(s.puzzle.wheel ?? 4) * TAU) / 8
-    if (!before) {
-      rpm = speed
-      if (manual) mesh.rotation.z = angle
-    }
   })
-  g.ticks.push((_, dt) => {
-    rpm += (speed - rpm) * (1 - Math.exp(-4 * dt))
-    const diff = angle - mesh.rotation.z
-    mesh.rotation.z += manual
-      ? Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-7 * dt))
-      : -dt * rpm
-    mist.scale.y = 0.012 + rpm * 1.286
-    mist.material.opacity = Math.min(1, rpm * 1.643)
-  })
-  g.block(x, z, 2.39, 1.42)
-  for (let i = 0; i < 12; i++) boulder(g, x + g.rand() * 5.6 - 2.8, z + 1.59, 0.21 + g.rand() * 0.33, -0.24)
 }
 
 function sluice(g: Garden, x: number, z: number) {
@@ -185,14 +214,14 @@ export function mill(g: Garden) {
     }
     boulder(g, x, -10.5, 0.8 + g.rand() * 0.5, -0.29)
   }
-  wheel(g, -4.66, -7.38)
+  wheel(g, wheels.mill.x, wheels.mill.z)
   sluice(g, 5.09, -5.78)
   for (const d of [-1, 1]) {
     g.land.box(0xab774a, [-0.84 + d * 1.15, -0.09, -8.25], [0.146, 0.27, 5.62])
     fence(g, -0.84 + d * 1.15, -5.75, -0.84 + d * 1.15, -10.72, 4)
   }
   for (let i = 0; i < 16; i++) g.land.box(0xa87442, [-0.84, -0.078, -5.55 - i * 0.35], [2.42, 0.18, 0.341])
-  lamp(g, -3.28, -4.84, 2.63, 1)
+  lamp(g, -2.27, -5.25, 2.53, 1)
   lamp(g, 4.63, 4.7, 2.53, -1)
   lamp(g, -6.62, 6.84)
   lamp(g, 1.65, 10.03, 2.4, -1)
@@ -235,7 +264,7 @@ export function mill(g: Garden) {
     g.land.bar(0xb48746, [x, 0, z], [x + 0.12, h, z], 0.022)
     g.land.bud(0xffbf52, [x + 0.123, h, z], [0.09, 0.22, 0.087], [0, 0, -0.29])
   }
-  rim(g, 14, 18, -2)
+  rim(g, 14, 18, -2, (_, z) => Math.abs(z + 8.2) < 3.9)
   return (x: number, z: number) => {
     if (!g.free(x, z)) return false
     if (z > -5.45) return Math.abs(x) < 10.64 && z < 11.93
