@@ -1,7 +1,24 @@
 import { ROLES, type GameState, type Panel, type Role } from '../shared/game'
 import { cast, type Persona } from './models/npc/cast'
 
-type Speaker = Persona | Role
+// 只在剧情里开口的人物，用随身物件代替头像。
+export const guests = {
+  towerGuard: { name: '铜卫长', icon: 'guard' },
+  ridgeGuard: { name: '铜卫', icon: 'sword' },
+  saltVendor: { name: '摊主', icon: 'shop' },
+  springElder: { name: '泉头村老人', icon: 'home' },
+  sandKids: { name: '沙尾村的孩子们', icon: 'boat' },
+  littleCourier: { name: '小个子的信差', icon: 'letter' },
+  nightWatch: { name: '守夜人', icon: 'moon' },
+  driver: { name: '车夫', icon: 'wheel' },
+  boatChild: { name: '船上的小孩', icon: 'boat' },
+  yardClerk: { name: '九仓收货人', icon: 'box' }
+}
+
+export type Speaker = Persona | Role | keyof typeof guests
+export function isGuest(speaker: Speaker): speaker is keyof typeof guests {
+  return Object.hasOwn(guests, speaker)
+}
 export type Passage = {
   text: string
   speaker?: Speaker
@@ -18,10 +35,11 @@ const villagers = new Map<string, Persona>([
 ])
 for (const id of Object.keys(cast) as Persona[]) villagers.set(cast[id].name, id)
 const roles = Object.keys(ROLES) as Role[]
-const profiles = { ...cast, ...ROLES }
+const profiles = { ...cast, ...ROLES, ...guests }
 
 // 标题不总是姓名。这里仅登记没有署名的口头对白，不把信、题字和机关提示当作发言。
-const byTitle = new Map<string, Persona>([
+const byTitle = new Map<string, Speaker>([
+  ['铜卫长', 'towerGuard'],
   ['邮差阿谷', 'ridgeCourier'],
   ['怎么又是你', 'ridgeCourier'],
   ['谁把路铲回来的', 'ridgeCourier'],
@@ -39,6 +57,11 @@ const byTitle = new Map<string, Persona>([
   ['炉边的女人', 'saltLan'],
   ['端汤的人', 'saltLiang'],
   ['两张空票', 'saltLiang'],
+  ['缝袋摊', 'saltVendor'],
+  ['泉头村', 'springElder'],
+  ['夜里也有人来', 'littleCourier'],
+  ['树冠的灯', 'nightWatch'],
+  ['远户的窗', 'driver'],
   ['留守的缆工', 'capitalKeeper'],
   ['窗边的老人', 'capitalWen'],
   ['水落三尺见旧城', 'capitalWen'],
@@ -49,13 +72,23 @@ const byTitle = new Map<string, Persona>([
   ['扶栏边的两位渡工', 'capitalBoatman'],
   ['当班人阿榆', 'outpostYu'],
   ['灶边的筷筒', 'outpostYu'],
+  ['岩后的听雪板', 'outpostYu'],
   ['小驿卒豆青', 'postroadQing'],
   ['闩上的大信箱', 'postroadQing'],
+  ['旧门楼', 'postroadQing'],
+  ['旧九号院', 'yardClerk'],
+  ['待领格', 'postroadQing'],
   ['候潮员满灯', 'seabedMan']
 ])
 
 // 这几页省略了说话人或混入了别人的回信。按引号顺序标记，null 保留为书面文字。
-const parts = new Map<string, (Persona | 'lead' | null)[]>([
+type Parts = (Speaker | 'lead' | null)[]
+const points = new Map<string, Parts>([
+  ['summitBook', ['capitalWen', 'lead']],
+  ['summitStone', ['boatChild']],
+  ['summitReceipt', ['summitReceipt']]
+])
+const parts = new Map<string, Parts>([
   ['给面包坊的退信', ['baker', 'lead', 'baker', 'lead']],
   ['查无此村', [null, 'baker', 'lead']],
   ['还是这里', ['ridgeCourier', 'lead', 'ridgeCourier']],
@@ -63,7 +96,15 @@ const parts = new Map<string, (Persona | 'lead' | null)[]>([
   ['停井眼，通浪花', [null, 'harborLan', 'lead', 'harborLan']],
   ['缺口叠在一起', ['harborKwai', 'harborLan', 'harborKwai']],
   ['写在簿上的四个勾', ['groveCen']],
-  ['手心里的路', ['lead', 'groveQing']]
+  ['手心里的路', ['lead', 'groveQing']],
+  ['家门开了', ['groveCen']],
+  ['沙尾村', ['sandKids']],
+  ['工牌磨白的那一行', ['capitalWen', null]],
+  ['另一边在回答', ['lead', 'capitalRelief']],
+  ['两个针孔 · 发与收', [null, null]],
+  ['哪两张该查机器？', [null, null]],
+  ['旧界碑', ['lead']],
+  ['第一位过路人', ['lead', 'summitReceipt']]
 ])
 
 function direct(s: GameState, p: Panel): Speaker | undefined {
@@ -83,8 +124,10 @@ function conversation(s: GameState, p: Panel, text: string): Passage[] {
   for (const member of s.party) {
     if (!names.has(member.name)) names.set(member.name, member.id)
   }
-  const defaultSpeaker = byTitle.get(p.title) ?? villagers.get(p.title)
-  const order = parts.get(p.title)
+  const defaultSpeaker =
+    p.point === 'stairs' && !p.step ? 'towerGuard' : byTitle.get(p.title) ?? villagers.get(p.title)
+  names.set('铜卫', 'ridgeGuard')
+  const order = points.get(p.point) ?? parts.get(p.title)
   const result: Passage[] = []
   let offset = 0
   let index = 0
@@ -97,10 +140,8 @@ function conversation(s: GameState, p: Panel, text: string): Passage[] {
     const part = order?.[index++]
     if (part === null) continue
     let speaker: Speaker | undefined = part === 'lead' ? s.party[0].id : part ?? names.get(prefix)
-    if (!speaker && /(?:说|问|提醒)[，：]?$/.test(before)) {
-      const attribution = before.replace(/(?:小声提醒|说|问)[，：]?$/, '')
-      speaker = names.get(attribution.split(/[。？！\n，]/).at(-1)!)
-    }
+    const attribution = before.replace(/(?:小声提醒|说|问|看着缆绳图)[，：]?$/, '')
+    if (!speaker && attribution !== before) speaker = names.get(attribution.split(/[。？！\n，]/).at(-1)!)
     if (!speaker && /[。！？…]」$/.test(quote)) {
       const sentence = before.trimEnd().replace(/。$/, '').split(/[。？！\n]/).at(-1)!
       if (/[。\n]$/.test(before) && !/写下|刻着|信上|欠条|小字|纸上|题字|信封|铅笔/.test(sentence)) {
@@ -115,8 +156,11 @@ function conversation(s: GameState, p: Panel, text: string): Passage[] {
       if (!speaker && p.point === 'summitRelease') speaker = names.get(quote.slice(3).split('。')[0])
     }
     if (!speaker) continue
-    const name = prefix || s.party.find((a) => a.id === speaker)?.name || profiles[speaker].name
-    const hidden = p.point === 'postroadBox' && !s.flags.postroadBox
+    const name = speaker === 'capitalWen' && !s.flags.capitalWen ? '窗边的老人'
+      : speaker === 'saltLiang' && p.title === '端汤的人' ? p.title
+      : prefix || s.party.find((a) => a.id === speaker)?.name || profiles[speaker].name
+    const hidden = (p.point === 'postroadBox' && !s.flags.postroadBox) ||
+      (speaker === 'saltJi' && p.title === '一只空碗')
     if (before.length > prefix.length) result.push({ text: before.slice(0, before.length - prefix.length) })
     result.push({ speaker, name: hidden ? '???' : name, hidden, prefix, text: prefix + quote })
     offset = match.index! + quote.length

@@ -5,7 +5,7 @@ import { show } from '../server/journey'
 import { join } from '../server/party'
 import { refreshRescue } from '../server/story'
 import { recruit } from '../shared/roles'
-import { passages, spokenBy } from '../src/dialogue'
+import { passages, speakerOnRight, spokenBy } from '../src/dialogue'
 import { chapterOne, roles, Route } from './route-play'
 
 test('四种开局按实际职业发言，童年、初遇、训练、委托和结局分开处理', () => {
@@ -39,7 +39,7 @@ test('四种开局按实际职业发言，童年、初遇、训练、委托和�
       elder0: 'elder', elder1: role, elder2: 'elder', elder10: '',
       seal0: '', seal3: 'childhood', seal4: 'chime', seal7: role, seal8: '',
       net0: recruit(s, 'net'), net1: role, net2: recruit(s, 'net'),
-      bridge4: '', bridge5: '', metMage0: recruit(s, 'mage'),
+      bridge4: '', bridge5: '', metMage0: recruit(s, 'mage'), stairs0: 'towerGuard',
       metHealer0: recruit(s, 'healer'), hymn0: '', star0: '',
       ending0: role, ending1: recruit(s, 'net'), ending3: '', ending5: '', ending14: ''
     })) assert.deepEqual(voices.get(key), id ? [id] : [], key)
@@ -78,4 +78,38 @@ test('炉边换人，接话者随选择更新', () => {
     advance(s, { type: 'choose', id })
     assert.deepEqual(spokenBy(s), [id])
   }
+})
+
+test('剧情人物使用各自身份，隐名时保留声音，书信没有人声', () => {
+  const s = initialState()
+  join(s, 'ranger')
+  for (const [point, title, text, expected] of [
+    ['ridgeAside', '第一班邮车', '铜卫「按例收桥。」\n石伯挥旗。阿谷「等等。」', ['ridgeGuard', 'ridgeCourier']],
+    ['harborTow', '逆潮引航台', '诺尔看着缆绳图「拉错一头，午饭就下海了。」', ['ranger']],
+    ['saltAside', '沙尾村', '孩子们把旧信叠成了船。「今年车还来吗？」', ['sandKids']],
+    ['capitalAside', '工牌磨白的那一行', '「守护者，闻砚。同班，照月。」有人在牌后夹了张纸，「请把花放窗边」。', ['capitalWen']],
+    ['capitalAside', '两个针孔 · 发与收', '缆工 · 发四、收四。「人到了，船空着回来。」', []],
+    ['summitBook', '封印台的交班簿', '「来了。」闻砚望向你身后。\n「再往前看一点。」', ['capitalWen', 'hero']],
+    ['summitAside', '封印台的交班簿', '背面是很小的字。「手离印前，下一只手先放上来。」', []],
+    ['summitReceipt', '第一位过路人', '货郎从担子里抽出一只湿信封。「你寄给你自己的？」', ['summitReceipt']],
+    ['summitAside', '第一位过路人', '「我得知道它能不能走到。」\n「能。邮费也是真的。」', ['hero', 'summitReceipt']],
+    ['postroadAside', '旧门楼', '「里街从拱内起算，门背压拱纹。」豆青递给你三张空纸。', ['postroadQing']]
+  ] as const) {
+    show(s, point, title, text)
+    assert.deepEqual(spokenBy(s), expected, title)
+    assert.equal(passages(s).map((p) => p.text).join(''), text)
+  }
+  show(s, 'postroadBox', '闩上的大信箱', '「我不认得。」你差点以为是只会说话的信箱。')
+  assert.equal(passages(s)[0].name, '???')
+  assert.deepEqual(spokenBy(s), ['postroadQing'])
+})
+
+test('主角与同名人物交替发言，左右位置稳定', () => {
+  const s = initialState('mage')
+  s.party[0].name = '面包师'
+  show(s, 'ridgeBreakfast', '给面包坊的退信', '面包师「多来一个？」\n面包师「它最小。」\n「外面是谁？」\n「送它来的人。」')
+  const order = spokenBy(s)
+  assert.deepEqual(order, ['baker', 'mage', 'baker', 'mage'])
+  assert.deepEqual(order.map((id) => speakerOnRight(order, 'mage', id)), [false, true, false, true])
+  assert.equal(speakerOnRight(['ridgeHe', 'ridgeLetter'], 'hero', 'ridgeLetter'), true)
 })
