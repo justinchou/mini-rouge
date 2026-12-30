@@ -4,21 +4,42 @@ import { operate, tasks } from './tasks'
 
 export function dragon(body: Body, key: string, p: number, t: number, bound: boolean, blink = 0) {
   const ready = key === 'Ready'
-  const b = body.sample(key, ready ? 0.52 + 0.15 * sin(t * 5) : p)
-  const recoil = key === 'Relief' ? sin(PI * p) : 0
-  const effort = ready ? 0.72 : key === 'Charge' || key === 'Attack' ? sin(p * PI) : 0
+  const strong = key === 'bellSurge'
+  const toll = strong || key === 'bellWave'
+  const easing = key === 'Relief' ? sin(PI * p) : 0
+  const b = body.sample(key === 'Walk' ? 'Walk' : 'Idle', p)
+  const cower = toll ? pulse(p, 0.14, 0.35, 0.55, 0.99) * (strong ? 1 : 0.62) : 0
+  if (b.BellStriker && (bound || toll || easing)) {
+    // 槌头在放声帧撞到钟沿，余摆逐渐衰减。幼龙收肩后缩，四爪留在地面。
+    const sway = ready ? 0.15 * sin(t * 4) : 0.035 * sin(t * 2.5)
+    const wind = pulse(p, 0, 0.215, 0.225, 0.36)
+    const rebound = Math.max(0, p - 0.36)
+    const drift = sin(rebound * 18) * Math.exp(-rebound * 5)
+    const arc = strong ? 1.12 : 0.67
+    b.BellRing.position.y += 0.088 + 0.109 * cower
+    b.BellRing.rotation.z = -0.078 + (toll ? arc * (0.31 * wind - 0.27 * drift) : sway)
+    b.BellRing.rotation.x = toll ? arc * (0.19 * drift - 0.09 * wind) : 0.025 * sin(t * 3)
+    b.BellStriker.rotation.x = toll
+      ? -arc * (wind + 0.62 * Math.abs(drift)) - 0.14 * (1 - pulse(p, 0, 0.19, 0.36, 0.54))
+      : ready
+        ? -0.46 + 0.25 * sin(4 * t - 0.72)
+        : -0.14 + 0.062 * sin(2.5 * t - 0.72)
+    b.Torso.position.y -= 0.034 + 0.084 * cower - 0.034 * easing
+    b.Head.position.y -= 0.026 + 0.069 * cower
+    b.Head.position.z -= 0.123 * cower
+    b.Head.rotation.x -= 0.083 * cower + 0.06 * easing
+    b.Head.rotation.z += 0.104 * cower
+  }
   const gaze = t + (body.look.id === 'mother' ? 1.29 : 0.42)
-  face(b, gaze, 0.78 * sin(t * 1.83), effort, Math.max(blink, recoil * 0.83))
-  b.Jaw.rotation.x += 0.18 * effort
-  b.TailMid.rotation.y = 0.22 * sin(t * 2.9 - 0.41) + effort * 0.47
-  b.TailTip.rotation.y = 0.32 * sin(t * 2.9 - 1.13) + effort * 0.29
+  face(b, gaze, 0.78 * sin(t * 1.83), -cower, Math.max(blink, cower, easing * 0.83))
+  b.TailMid.rotation.y = 0.22 * sin(t * 2.9 - 0.41)
+  b.TailTip.rotation.y = 0.32 * sin(t * 2.9 - 1.13)
   for (const s of sides) {
     const k = s === 'L' ? 1 : -1
     const fold = bound && s === 'L' ? 1 : 0
-    b['Wing' + s].rotation.z += k * (0.14 * recoil - 0.26 * fold)
-    b['WingTip' + s].rotation.y = k * (0.12 * sin(t * 2.9 - 0.32) + 0.47 * fold - 0.31 * effort)
-    for (let j = 0; j < 4; j++) b['Ray' + j + s].rotation.z = k * (j - 1.5) * (0.08 * effort - 0.084 * fold)
-    for (let j = 0; j < 3; j++) b['Toe' + j + s].rotation.x = 0.38 * effort
+    b['Wing' + s].rotation.z += k * (0.14 * easing - 0.26 * fold - 0.16 * cower)
+    b['WingTip' + s].rotation.y = k * (0.12 * sin(t * 2.9 - 0.32) + 0.47 * fold + 0.26 * cower)
+    for (let j = 0; j < 4; j++) b['Ray' + j + s].rotation.z = -k * (j - 1.5) * (0.084 * fold + 0.05 * cower)
   }
 }
 

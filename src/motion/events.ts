@@ -30,6 +30,7 @@ export function impactLevel(e: BattleEvent, s: GameState) {
   const victim = s.party.find((a) => a.id === e.target) ?? s.battle?.enemies.find((a) => a.id === e.target)
   const critical =
     e.skill === 'charge' ||
+    e.skill === 'bellSurge' ||
     e.skill === 'slash' ||
     e.skill === 'lightning' ||
     ((e.armorBefore ?? 0) > 0 && e.armorAfter === 0) ||

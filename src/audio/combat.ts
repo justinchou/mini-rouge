@@ -14,7 +14,7 @@ export const bodies: Record<Monster, Gesture> = {
   guard: ['hinge', 'swish', 'iron', 0.86],
   watcher: ['pin', 'twang', 'bell', 1.19],
   sentinel: ['cog', 'iron', 'bronze', 0.64],
-  dragon: ['call', 'gust', 'thump', 1.16],
+  dragon: ['hinge', 'cord', 'bronze', 0.91],
   snowbird: ['squeal', 'silk', 'leaves', 1.62],
   riveter: ['cog', 'pin', 'iron', 1.15],
   bridgeGuard: ['hinge', 'weight', 'iron', 0.57],
@@ -208,6 +208,22 @@ export const gestures: Record<string, Gesture> = {
 
 export type Phase = 'windup' | 'release' | 'impact'
 export function perform(play: Play, e: BattleEvent, phase: Phase, s: GameState) {
+  if (e.kind === 'hazard') {
+    const strong = e.skill === 'bellSurge'
+    if (phase === 'windup') {
+      play('hinge', 0.172, strong ? 0.7 : 0.96)
+      play('cord', 0.152, 0.77, 0.069)
+    } else if (phase === 'release') {
+      play('bronze', strong ? 0.39 : 0.264, strong ? 0.79 : 0.96)
+      play('bell', strong ? 0.19 : 0.107, strong ? 0.92 : 1.1)
+      if (strong) play('rumble', 0.162, 1.24, 0.05)
+    } else {
+      play('weight', strong ? 0.25 : 0.156, strong ? 0.82 : 1.17)
+      if (e.guarded) play('iron', 0.204, e.covered ? 0.63 : 0.87)
+      if (e.fell) play('boot', 0.24, 0.73, 0.135)
+    }
+    return
+  }
   const actor = s.battle?.enemies.find((a) => a.id === e.actor)
   const target = s.battle?.enemies.find((a) => a.id === e.target)
   const skill = e.skill === 'attack' ? e.actor : e.skill

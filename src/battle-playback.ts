@@ -61,6 +61,17 @@ export function groupMoves(events: BattleEvent[]) {
   return groups
 }
 
+function moveDuration(group: BattleEvent[]) {
+  const e = group[0]
+  if (e.partner) return 1.26
+  if (e.revived) return 1.28
+  if (e.kind === 'rescue') return e.remaining === 0 ? 1.41 : 1.16
+  if (e.kind === 'hazard') return e.skill === 'bellSurge' ? 1.74 : 1.42
+  if (group.some((ev) => ev.fell)) return 1.34
+  if (e.skill === 'charge') return 1.23
+  return ['attack', 'hit', 'guard'].includes(e.skill) ? 0.73 : 0.97
+}
+
 function approach(a: Pawn, e: BattleEvent, at: T.Vector3) {
   const reach =
     e.skill === 'lever'
@@ -75,7 +86,6 @@ function approach(a: Pawn, e: BattleEvent, at: T.Vector3) {
                 guard: 1.41,
                 sentinel: 1.51,
                 boar: 1.54,
-                dragon: 1.75,
                 armor: 1.53,
                 lynx: 1.26,
                 snowbird: 0.97,
@@ -159,17 +169,19 @@ export class BattlePlayback {
 
   private start(group: BattleEvent[]) {
     const e = group[0],
-      actor = this.pawns.get(e.actor)
+      actor = this.pawns.get(e.kind === 'hazard' ? this.state.battle!.enemies[0].id : e.actor)
     if (!actor) return
     const hits: Impact[] = []
     for (const ev of group) {
       const target = this.pawns.get(ev.kind === 'rescue' ? this.state.battle!.enemies[0].id : ev.target)
       if (!target) return
       const interval = group.length <= 2 ? 0.142 : 0.071
-      hits.push({ ev, target, time: 0.56 + interval * hits.length, home: target.position.clone() })
+      const time = ev.kind === 'hazard' ? 0.66 : 0.56 + interval * hits.length
+      hits.push({ ev, target, time, home: target.position.clone() })
     }
     const target = hits[0].target
     const start = { at: actor.position.clone(), yaw: actor.rotation.y }
+    if (e.kind === 'rescue') target.pose('Relief', 0)
     const aim = contact(e, target)
     const mate = e.partner ? this.pawns.get(e.partner) : undefined
     const end = approach(actor, e, aim)
@@ -184,21 +196,7 @@ export class BattlePlayback {
         end.set(Math.max(-1.32, front.position.x + 0.93), 0, front.position.z - 0.23)
       }
     }
-    const duration = e.partner
-      ? 1.26
-      : e.revived
-        ? 1.28
-        : e.kind === 'rescue'
-          ? e.remaining === 0
-            ? 1.41
-            : 1.16
-          : group.some((ev) => ev.fell)
-            ? 1.34
-            : e.skill === 'charge'
-              ? 1.23
-              : ['attack', 'hit', 'guard'].includes(e.skill)
-                ? 0.73
-                : 0.97
+    const duration = moveDuration(group)
     this.caption.className = 'active ' + e.kind
     // 只在接触时显示数值，起手先给出技能名。
     this.caption.textContent =
@@ -285,7 +283,7 @@ export class BattlePlayback {
     const turn = ease(t, 0.018, 0.244) * (1 - retreat)
     const faceFrom = e.skill === 'untie' ? end : start.at
     const yaw = Math.atan2(aim.x - faceFrom.x, aim.z - faceFrom.z) - start.yaw
-    if (!braced && actor !== target)
+    if (!braced && actor !== target && e.kind !== 'hazard')
       actor.rotation.y = start.yaw + Math.atan2(Math.sin(yaw), Math.cos(yaw)) * turn
     actor.position.copy(start.at).lerp(end, braced ? lunge : factor)
     if (start.at.distanceToSquared(end) > 0.2) {
@@ -406,7 +404,14 @@ export class BattlePlayback {
     const speedFactor = this.speed > 1 ? 0.49 : 1
     let offset = v(-1.8, 1.75, 5.8)
     let focus = point.lerp(at, 0.12 + 0.76 * ease(t, 0.19, 0.63))
-    if (m.mate) {
+    if (e.kind === 'hazard') {
+      // 先看槌头撞钟，再拉开到声波所经过的队员和盾牌。
+      const rim = m.actor.anchor('BellRim')
+      const wide = ease(t, 0.32, 0.62)
+      focus = rim.clone().lerp(at, 0.64 * wide)
+      focus.y -= 0.21
+      offset = v(-1.25, 0.79, 3.8 + wide * rim.distanceTo(at) * 0.78)
+    } else if (m.mate) {
       focus = m.actor.position
         .clone()
         .lerp(m.mate.position, 0.5)

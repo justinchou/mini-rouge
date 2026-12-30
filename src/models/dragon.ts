@@ -586,7 +586,7 @@ export function dragon(m: Sculpt, look: ActorLook, withBell = true) {
       token(m, [0, 0.56, 0.954], true, false)
     }
   }
-  if (!mother && withBell) bell(m, look.id === 'bell')
+  if (!mother && withBell) bell(m, look.id === 'bell', look.id === 'baby')
 }
 
 function cable(m: Sculpt, path: Point[], twists: number, r: number, skin?: (t: number) => Weight) {
@@ -617,9 +617,11 @@ function cable(m: Sculpt, path: Point[], twists: number, r: number, skin?: (t: n
   )
 }
 
-function bell(m: Sculpt, only: boolean) {
+function bell(m: Sculpt, only: boolean, listening: boolean) {
   const z = 0.649
-  m.object('Bell', 'Head')
+  // 听铜片时钟随头转动。救援时钟绕提环独立摇摆，绳结和卡扣随钟移动。
+  m.joint('BellRing', listening || only ? 'Head' : 'Root', [0, 2.318, z])
+  m.object('Bell', 'BellRing')
   // 同一个罄面绕过卷边、内唇与内胆，底下能直接望进钟腔。
   const shell = [
     [0.02, 2.184, 0.94],
@@ -667,22 +669,9 @@ function bell(m: Sculpt, only: boolean) {
   hoop(1.574, 0.741, 0.01, gold)
   hoop(2.067, 0.526, 0.017, gold)
   hoop(2.151, 0.347, 0.012, brass)
-  m.joint('BellRing', 'Head', [0, 2.318, z])
   m.ring(copper, F.Brass, [0, 2.322, z], 0.168, 0.164, 0.065, 0, tau, m.res(40, 24))
   m.ring(brass, F.Brass, [0, 2.322, z + 0.059], 0.169, 0.165, 0.009, 0, tau, m.res(40, 24))
   m.oval(gold, F.Brass, [0, 2.168, z], [0.209, 0.071, 0.136])
-  if (only) {
-    m.line(
-      leather,
-      F.Hide,
-      [
-        [0, 2.15, z],
-        [0, 1.646, z]
-      ],
-      0.033
-    )
-    m.oval(copper, F.Bronze, [0, 1.573, z], [0.14, 0.143, 0.14])
-  }
   // 浮雕从钟腹外沿起拱，七枚交错长短的光芒沿锥面放射。
   const face = (x: number, h: number, d: number): Point => [
     x,
@@ -735,8 +724,31 @@ function bell(m: Sculpt, only: boolean) {
     const a = (tau * i) / 20
     m.oval(gold, F.Brass, [0.779 * sin(a), 1.509, z + 0.794 * cos(a)], [0.013, 0.013, 0.014], m.res(9, 5))
   }
+  // 外悬钟槌从钟肩的铜轴垂到卷边，接触点与声波原点共用同一挂点。
+  const axle: Point = [0, 2.039, 1.527]
+  const hammer: Point = [0, 1.538, 1.527]
+  m.sweep(
+    copper,
+    F.Bronze,
+    [
+      [0, 2.081, 1.108, 0.071],
+      [0, 2.127, 1.306, 0.05],
+      [0, 2.113, 1.474, 0.043],
+      [...axle, 0.052]
+    ],
+    m.res(12, 7),
+    3
+  )
+  m.oval(brass, F.Brass, axle, [0.104, 0.055, 0.056], m.res(14, 8))
+  m.joint('BellRim', 'BellRing', [0, 1.538, 1.421])
+  m.joint('BellStriker', 'BellRing', axle)
+  m.joint('BellHammer', 'BellStriker', hammer)
+  m.bone = 'BellStriker'
+  m.line(leather, F.Hide, [axle, hammer], 0.033)
+  m.oval(0x79452d, F.Bronze, hammer, [0.116, 0.113, 0.106], m.res(20, 10))
+  m.ring(gold, F.Brass, hammer, 0.105, 0.104, 0.019, 0, tau, m.res(18, 10))
   if (only) return
-  m.object('Knot', 'Head')
+  m.object('Knot', 'BellRing')
   const bow: Point = [0.478, 1.983, 1.128]
   cable(
     m,
@@ -763,7 +775,7 @@ function bell(m: Sculpt, only: boolean) {
       0.041
     )
   }
-  m.joint('KnotEnd', 'Head', bow)
+  m.joint('KnotEnd', 'BellRing', bow)
   for (const s of sides) {
     const x = 0.526 + 0.143 * s,
       h = 1.66 - 0.059 * s,
@@ -773,7 +785,7 @@ function bell(m: Sculpt, only: boolean) {
       [bow, [0.493 + 0.054 * s, 1.899, 1.171 - 0.032 * s], [x - 0.025 * s, h + 0.068, d], [x, h, d]],
       2.25,
       0.039,
-      (t) => ['Head', 'KnotEnd', t]
+      (t) => ['BellRing', 'KnotEnd', t]
     )
     m.bone = 'KnotEnd'
     m.sweep(
@@ -798,7 +810,7 @@ function bell(m: Sculpt, only: boolean) {
       )
     }
   }
-  m.bone = 'Head'
+  m.bone = 'BellRing'
   cable(
     m,
     [
@@ -813,7 +825,7 @@ function bell(m: Sculpt, only: boolean) {
     3,
     0.057
   )
-  m.object('Clasp', 'Head')
+  m.object('Clasp', 'BellRing')
   m.sweep(
     leather,
     F.Hide,
@@ -831,7 +843,7 @@ function bell(m: Sculpt, only: boolean) {
   m.ring(brass, F.Brass, center, 0.115, 0.13, 0.027)
   m.oval(0x163146, F.Enamel, center, [0.105, 0.119, 0.036])
   m.ring(copper, F.Brass, [-0.51, 1.729, 1.258], 0.084, 0.085, 0.014)
-  m.joint('ClaspTongue', 'Head', center)
+  m.joint('ClaspTongue', 'BellRing', center)
   m.bone = 'ClaspTongue'
   m.line(
     gold,

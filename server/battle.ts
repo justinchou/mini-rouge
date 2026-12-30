@@ -242,7 +242,8 @@ export function turn(s: GameState, moves: Move[]) {
       ev.hp = -n
       ev.kind = 'rescue'
       b.enemies[0].hp = b.rope + b.lock
-      ev.text = prefix + '　' + (part === 'lock' ? '卡扣' : '绳结') + (b[part] ? ' 剩 ' + b[part] + ' 层' : ' 已解开')
+      ev.text =
+        prefix + '　' + (part === 'lock' ? '卡扣' : '绳结') + (b[part] ? ' 剩 ' + b[part] + ' 层' : ' 已解开')
     } else {
       const e = b.enemies.find((e) => e.id === target && e.hp > 0) ?? b.enemies.find((e) => e.hp > 0)
       if (!e) continue

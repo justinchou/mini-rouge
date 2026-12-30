@@ -32,7 +32,7 @@ function origin(a: Pawn, e: BattleEvent) {
   if (e.skill === 'spark') return a.anchor('Tip1R', 0, 0, 0.07)
   if (a.getObjectByName('WeaponTip')) return a.anchor('WeaponTip')
   if (a.getObjectByName('Tip')) return a.anchor('Tip')
-  if (a.variant === 'dragon') return a.anchor('Toe1R', 0, 0, 0.19)
+  if (a.variant === 'dragon') return a.anchor('BellRim')
   return a.position.clone().add(v(0, 1.27, 0.14))
 }
 function glow(color: number) {
@@ -321,12 +321,40 @@ export class BattleFx {
       this.wave(center, color, hit, 0.93, 0.61, true)
     }
   }
+  private toll(a: Pawn, e: BattleEvent, at: T.Vector3, hit: number) {
+    const strong = e.skill === 'bellSurge'
+    const color = strong ? 0xff9a4d : gold
+    const spark = this.flare(sunlight)
+    this.during(spark, 0.09, 0.58, (p) => {
+      spark.position.copy(a.anchor('BellHammer'))
+      spark.scale.setScalar((strong ? 1.54 : 1.06) * Math.sin(p * Math.PI) ** 2)
+      spark.material.opacity = Math.sin(p * Math.PI) * 0.81
+    })
+    // 撞钟时记住钟沿位置，让波纹脱离回摆的钟，依次传到预告的受力点。
+    let from: T.Vector3
+    for (let i = 0; i < (strong ? 5 : 3); i++) {
+      const ring = new T.Mesh(
+        new T.TorusGeometry(1, strong ? 0.048 : 0.035, 6, 56),
+        glow(i % 2 ? sunlight : color)
+      )
+      ring.name = 'BellWave'
+      const delay = i * 0.034
+      this.during(ring, 0.36 + delay, hit + delay, (p) => {
+        from ??= origin(a, e)
+        ring.position.copy(from).lerp(at, p)
+        ring.lookAt(at)
+        ring.scale.setScalar(0.16 + (strong ? 0.93 : 0.63) * Math.sqrt(p))
+        ring.material.opacity = 1 - 0.62 * p
+      })
+    }
+  }
   begin(e: BattleEvent, a: Pawn, target: Pawn, hit: number, mate?: Pawn) {
     const skill = e.skill,
       archer = a.variant === 'ranger'
     const at = contact(e, target),
       feet = target.position.clone().setY(0.105)
     const color = tint(a)
+    if (e.kind === 'hazard') return this.toll(a, e, at, hit)
     if (e.object) {
       this.operation(e, a, target, mate, hit)
       return
@@ -479,15 +507,22 @@ export class BattleFx {
     }
     if (e.kind === 'rescue') {
       const rope = e.target === 'rope',
-        color = rope ? 0xff5340 : gold
-      this.fragments(at, color, t, rope ? 'thread' : 'chips', 0.52)
-      this.flash(at, rope ? 0xff9a69 : sunlight, t, e.remaining === 0 ? 1.8 : 0.9)
+        color = rope ? 0xff9770 : gold
+      this.fragments(at, color, t, rope ? 'thread' : 'light', 0.31)
+      this.flash(at, sunlight, t, e.remaining === 0 ? 1.23 : 0.69)
       if (!e.remaining) this.wave(at, color, t, 1, 0.64)
     } else if (e.kind === 'item' || e.kind === 'heal') {
       const tea = e.skill === 'tea'
       this.fragments(tea ? at : feet, tea ? blue : mint, t, tea ? 'light' : 'leaves')
       this.flash(at, tea ? blue : mint, t, 1.82)
       if (e.revived) this.wave(feet, gold, t, 1, 1.24, true)
+    } else if (e.kind === 'hazard') {
+      const strong = e.skill === 'bellSurge'
+      const color = e.guarded ? tint(target) : strong ? 0xffae5c : gold
+      this.flash(at, color, t, strong ? 2.23 : 1.33)
+      this.wave(at, color, t, 1, e.guarded ? 0.69 : 1.05)
+      this.wave(feet, color, t, 1, strong ? 1.47 : 0.83, true)
+      this.fragments(feet, 0xebcb91, t, 'dust', strong ? 1.16 : 0.64)
     } else if (e.guarded) {
       this.flash(at, tint(target), t, 1.52)
       this.fragments(at, tint(target), t, heal(target) ? 'leaves' : 'sparks', 0.79)
