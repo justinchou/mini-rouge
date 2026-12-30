@@ -199,6 +199,34 @@ test('幼龙解绳后左翼舒展，首领实际身份与挂点独立', async ()
   b.dispose()
 })
 
+test('石伯反复示意三指和空掌，回到旗语时复位，其他人物重复赋值保持进度', () => {
+  const keeper = new Pawn('ridgeLetter')
+  const mark = (joint: string) => keeper.getObjectByName(joint)!.rotation
+  for (let i = 0; i < 3; i++) {
+    keeper.npcMove = 'CountBeats'
+    keeper.tick(0.35, 1)
+    const raised = keeper.anchor('GripR')
+    assert.ok(mark('Finger4R').y > 1 && mark('Finger0R').x > 1)
+    for (const j of [1, 2, 3]) assert.equal(mark('Finger' + j + 'R').y, 0)
+    keeper.tick(0.5, 1.5)
+    const open = keeper.anchor('GripR')
+    assert.ok(open.x < raised.x && keeper.anchor('GripR', 1).z - open.z > 0.8)
+    assert.ok(mark('Finger4R').y === 0 && mark('Finger0R').x < 0)
+  }
+  keeper.npcMove = 'Signal'
+  keeper.tick(0.3, 2)
+  for (let j = 0; j < 5; j++) assert.ok(mark('Finger' + j + 'R').equals(new T.Euler()))
+  keeper.dispose()
+  const other = new Pawn('harborLan')
+  other.npcMove = 'Signal'
+  other.tick(0.3, 2)
+  const first = other.anchor('GripL')
+  other.npcMove = 'Signal'
+  other.tick(0.3, 2)
+  assert.ok(first.distanceTo(other.anchor('GripL')) > 0.001)
+  other.dispose()
+})
+
 test('挂载乘客随载具隐藏影子，销毁时不触碰同台资源', () => {
   const scene = new T.Scene(),
     seat = new T.Group()

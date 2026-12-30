@@ -53,9 +53,17 @@ export class Pawn extends T.Group {
   private claspX = 0
   private time = 0
   private step = 0
-  private npcAction = ''
+  private npcAction = 'Idle'
   private npcElapsed = 0
-  npcMove = 'Idle'
+  get npcMove() {
+    return this.npcAction
+  }
+  set npcMove(move: string) {
+    // 仅在重新排演时计时，错答和再次听铃都要从举起三指开始。
+    if (move !== this.npcAction || (this.variant === 'ridgeLetter' && move === 'CountBeats'))
+      this.npcElapsed = 0
+    this.npcAction = move
+  }
   surface = 'stone'
   surfaceAt?: (at: Pos) => string
   audible = false
@@ -214,10 +222,6 @@ export class Pawn extends T.Group {
     if (this.bellOnly && !this.story) return
     this.time += dt
     if (this.npc) {
-      if (this.npcAction !== this.npcMove) {
-        this.npcAction = this.npcMove
-        this.npcElapsed = 0
-      }
       this.npcElapsed += dt
       this.shade.visible = !this.suspended && (!this.parent || this.parent instanceof T.Scene)
       poseNpc(this.npc, this.npcMove, Math.min(1, this.npcElapsed / 0.85), t)

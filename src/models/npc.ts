@@ -250,6 +250,22 @@ export function poseNpc(group: T.Group, move: string, progress: number, clock: n
     for (let j = 0; j < 5; j++)
       b['Tip' + j + k].rotation.y =
         shears && j > 0 ? -s * (left ? 1.192 : 0.728) : prop ? 0 : -s * (0.121 + 0.176 * gesture)
+    if (id === 'ridgeLetter' && !left) {
+      // 左手持旗。右手随三声铃抬起，第四格无声时松开拇指和小指。
+      if (move === 'CountBeats') {
+        const open = T.MathUtils.smoothstep(progress, 0.73, 0.95)
+        const fold = 1 - open
+        const beat = sin((Math.PI * progress * 0.85) / 0.254) ** 2
+        arm.rotation.set(-1.35 - 0.4 * open + 0.12 * beat * fold, -0.58 + 0.14 * open, -0.31 - 0.32 * open)
+        elbow.rotation.x = -0.47 + 0.49 * open
+        grip.rotation.set(-0.29 + 0.13 * open, 0.16 - 0.11 * open, -0.47 + 0.12 * open)
+        b.Finger0R.rotation.x = -1.04 + 2.26 * fold
+        for (let j = 1; j < 5; j++) {
+          b['Finger' + j + 'R'].rotation.set(0.35 * (j - 2), j === 4 ? 1.73 * fold : 0, 0)
+          b['Tip' + j + 'R'].rotation.y = j === 4 ? 1.03 * fold : 0
+        }
+      } else for (let j = 0; j < 5; j++) b['Finger' + j + 'R'].rotation.set(0, 0, 0)
+    }
     b['Leg' + k].rotation.set(
       sit ? -1.472 : walk ? 0.472 * s * gait : -s * stride,
       s * (sit ? 0.137 : left ? 0.065 + Math.abs(step) * 1.5 : 0.249),

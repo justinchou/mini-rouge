@@ -235,8 +235,12 @@ export const ridge: Landscape = (g, mode, initial) => {
     },
     cameraShot(s) {
       if (point === 'ridgePass' && s.flags.ridgeProof && s.puzzle.ridgeMark !== 3) return shots.ridgePine
-      if (point === 'ridgeBell' && s.flags.ridgeWire)
+      if (point === 'ridgeBell' && s.flags.ridgeWire) {
+        // 镜头越过竖起的桥板，从北岸两柱之间看手势。接通后拉远，把北岸灯也收入画面。
+        if (!s.flags.ridgeBell) return shot([-0.08, 1.63, -4.11], [-0.79, 1.19, -6.09], 35)
+        if (!s.flags.ridgeEscort) return shot([-0.26, 2.12, -2.13], [-0.45, 1.98, -5.65], 66)
         return shot([-3.2, 3.394, -0.55], [-3, 1.146, -6.687], 47)
+      }
       if (point === 'ridgeEscort' && s.flags.ridgeEscort) return shots.ridgeLetter
       if (point === 'ridgeEscort' && s.flags.ridgeBridge && !peek)
         return shot([2.56, 1.37, 3.966], [3.318, 0.934, 1.372], 44)

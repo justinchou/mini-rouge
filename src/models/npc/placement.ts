@@ -108,7 +108,7 @@ export function npcCast(s: GameState, points: readonly Mark[]): NpcPlace[] {
           at('ridgeLetter', -0.793, -6.132, {
             point: 'ridgeBell',
             yaw: 0.228,
-            move: panel === 'ridgeBell' ? 'Signal' : 'Idle'
+            move: panel !== 'ridgeBell' ? 'Idle' : f.ridgeWire && !f.ridgeBell ? 'CountBeats' : 'Signal'
           })
         else mark('ridgeLetter')
       }
