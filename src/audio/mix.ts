@@ -1,6 +1,7 @@
 import { sample, type Material } from './materials'
 
 export type Play<T = Material> = (id: T, gain: number, rate?: number, delay?: number, pan?: number) => void
+type Clip = { buffer: AudioBuffer; offset: number; duration: number }
 
 // 每个演出域独立保存未结束和已排期的声源。切后台、跳过及重试时连未来的接触点一起撤销。
 export class Layer {
@@ -15,12 +16,13 @@ export class Layer {
     this.group.connect(output)
   }
 
-  cue(pan = 0, volume = 1, delay = 0): Play<Material | AudioBuffer> {
+  cue(pan = 0, volume = 1, delay = 0): Play<Material | AudioBuffer | Clip> {
     const start = this.ac.currentTime + delay
     return (id, gain, pitch = 1, offset = 0, at = pan) => {
       const t = start + offset
       const voice = this.ac.createBufferSource()
-      voice.buffer = typeof id === 'string' ? sample(this.ac, id) : id
+      const source = typeof id === 'string' ? sample(this.ac, id) : id
+      voice.buffer = 'buffer' in source ? source.buffer : source
       voice.playbackRate?.setValueAtTime(pitch, t)
       const level = this.ac.createGain()
       level.gain.value = gain * volume
@@ -35,7 +37,8 @@ export class Layer {
         level.disconnect()
         this.voices.delete(voice)
       }
-      voice.start(t)
+      if ('buffer' in source) voice.start(t, source.offset, source.duration)
+      else voice.start(t)
     }
   }
 

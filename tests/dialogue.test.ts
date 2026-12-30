@@ -60,6 +60,8 @@ test('四种开局按实际职业发言，童年、初遇、训练、委托和�
       stairs0: 'towerGuard',
       metHealer0: recruit(s, 'healer'),
       hymn0: '',
+      organ2: 'churchGuard',
+      organ4: 'churchGuard',
       star0: '',
       ending0: role,
       ending1: recruit(s, 'net'),
@@ -77,6 +79,11 @@ test('同页多人、穿插动作和回访时不漏字，题字与书信静默',
   join(s, 'ranger')
   for (const [title, text, expected] of [
     ['阿谷', '车上都是桥板。', ['ridgeCourier']],
+    ['灯油铺', '掌柜重新包起灯芯。「刚才隔着一条街都看见他们在朝我招手。」', ['harborOilKeeper']],
+    ['三张黑纸', '灯油铺掌柜用指尖挑起一块纸灰。「别弄湿了。」', ['harborOilKeeper']],
+    ['谁家先开饭', '「糟糕，谁家是谁家？」', ['harborOilKeeper']],
+    ['空筐排练', '三幅循环。「别只盯着要挨的那一下。」战中可看下轮预告。', ['groveQing']],
+    ['第三下才收摊', '再敲第三下。\n「从今晚起，听到第三下才许收摊。」', ['harborKwai']],
     [
       '已送达',
       '禾婶「今天见面啦。」\n石伯「早！」禾婶忙着翻饼。阿谷「让我尝尝。」',

@@ -3,9 +3,11 @@ import { cast, type Persona } from './models/npc/cast'
 
 // 只在剧情里开口的人物，用随身物件代替头像。
 export const guests = {
+  churchGuard: { name: '铜像守卫', icon: 'guard' },
   towerGuard: { name: '铜卫长', icon: 'guard' },
   ridgeGuard: { name: '铜卫', icon: 'sword' },
   harborSkipper: { name: '河船老大', icon: 'boat' },
+  harborOilKeeper: { name: '灯油铺掌柜', icon: 'shop' },
   groveApprentice: { name: '药童', icon: 'herb' },
   saltVendor: { name: '摊主', icon: 'shop' },
   springElder: { name: '泉头村老人', icon: 'home' },
@@ -30,6 +32,7 @@ export type Passage = {
 }
 
 const villagers = new Map<string, Speaker>([
+  ['铜像守卫', 'churchGuard'],
   ['铜卫', 'ridgeGuard'],
   ['河船老大', 'harborSkipper'],
   ['药童', 'groveApprentice'],
@@ -52,12 +55,17 @@ const byTitle = new Map<string, Speaker>([
   ['汤铺门前的渔户', 'harborFisher'],
   ['水手小葵', 'harborKwai'],
   ['掌舵人麦姨', 'harborDock'],
+  ['灯油铺', 'harborOilKeeper'],
+  ['三张黑纸', 'harborOilKeeper'],
+  ['谁家先开饭', 'harborOilKeeper'],
+  ['第三下才收摊', 'harborKwai'],
   ['无人领航，收缆', 'harborLan'],
   ['小栎想往哪边走？', 'groveOak'],
   ['矮一点的路', 'groveOak'],
   ['门板上的名册', 'groveCen'],
   ['朝外的一刀', 'groveOak'],
   ['那声师父', 'groveCen'],
+  ['空筐排练', 'groveQing'],
   ['搭帐师朔', 'saltShuo'],
   ['一只空碗', 'saltJi'],
   ['炉边的女人', 'saltLan'],
@@ -223,7 +231,8 @@ function conversation(s: GameState, p: Panel, text: string): Passage[] {
 
 export function passages(s: GameState, text = s.panel?.text ?? ''): Passage[] {
   const p = s.panel
-  if (!p || !text || p.kind === 'shop' || p.kind === 'victory') return []
+  if (!p || !text || p.kind === 'victory') return []
+  if (p.kind === 'shop') return [{ speaker: 'shop', name: cast.shop.name, text }]
   const speaker = direct(s, p)
   if (speaker) {
     const hidden = p.step === 0 && (p.point === 'net' || p.point === 'metHealer')

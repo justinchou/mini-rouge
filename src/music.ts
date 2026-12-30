@@ -2,11 +2,12 @@ import type { Action, BattleEvent, GameState, Pos } from '../shared/game'
 import { onFootfall } from './motion/events'
 import { Ambience } from './audio/ambience'
 import { perform, warning, type Phase } from './audio/combat'
-import { greeting } from './audio/greetings'
+import { dialogueEmotion } from './audio/dialogue-emotion'
+import { Greetings } from './audio/greetings'
 import { interaction } from './audio/interaction'
 import { Layer } from './audio/mix'
 import { steps } from './audio/steps'
-import { speakerOnRight, spokenBy, type Speaker } from './dialogue'
+import { passages, speakerOnRight, type Speaker } from './dialogue'
 import { scoreFor, timbres, type Voice } from './score'
 
 export let muted = localStorage.getItem('mr-silent') === '1'
@@ -26,7 +27,8 @@ let bellsEnd = 0
 let preview: Layer
 let speech: Layer
 let lastSpeech = -Infinity
-const turns = new Map<Speaker, number>()
+let greetings: Greetings
+let speechPage = 0
 const hz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12)
 
 function channel(parent: AudioNode) {
@@ -175,7 +177,8 @@ export function resetEffects() {
   clearBattleSounds()
   for (const layer of [objects, ui, signals, preview, speech]) layer.stop(document.hidden)
   lastSpeech = -Infinity
-  turns.clear()
+  speechPage++
+  greetings.reset()
   if (bellsEnd > ctx.currentTime) cursor = ctx.currentTime + 0.03
   bellsEnd = 0
 }
@@ -188,7 +191,7 @@ onFootfall((e) => {
   if (enabled()) steps(walking.cue(e.foot === 'both' ? 0 : e.foot === 'L' ? -0.094 : 0.094, 0.55), e)
 })
 
-function dialogue(before: GameState, after: GameState) {
+async function dialogue(before: GameState, after: GameState) {
   const old = before.panel,
     p = after.panel
   if (
@@ -202,21 +205,33 @@ function dialogue(before: GameState, after: GameState) {
     p.speakerRole === old.speakerRole
   )
     return
+  const page = ++speechPage
   speech.stop()
   if (!p || p.cue || after.battle || bellsEnd > ctx!.currentTime) return
-  const speakers = [...new Set(spokenBy(after))]
+  if (p.kind === 'shop' && old?.kind === 'shop') return
+  // 一页每人只在第一次开口时回应。旁白、题字和同页后续接话不堆叠声音。
+  const lines = new Map<Speaker, string>()
+  for (const { speaker, text } of passages(after)) {
+    if (speaker && !lines.has(speaker)) lines.set(speaker, text)
+  }
+  const speakers = [...lines.keys()]
   if (!speakers.length) return
-  // 快进时延后起音。若下一页已经翻过，就随整层撤销待播的声音。
   const now = ctx!.currentTime
-  let delay = now - lastSpeech < 0.34 ? 0.24 : 0.055
+  const start = now + (now - lastSpeech < 0.34 ? 0.24 : 0.055)
   lastSpeech = now
+  const buffers = await Promise.all(speakers.map((id) => greetings.load(id)))
+  // 翻页、关闭、静音或读档都撤销这页请求，即使解码结束时已经重新打开了音效。
+  if (page !== speechPage || !enabled() || bellsEnd > ctx!.currentTime) return
+  let delay = Math.max(0, start - ctx!.currentTime)
   const play = speech.cue()
-  for (const id of speakers) {
-    const turn = turns.get(id) ?? 0
-    const buffer = greeting(ctx!, id, turn, p.point === 'elder' && p.step === 3)
-    play(buffer, 0.235, 1, delay, speakerOnRight(speakers, after.party[0].id, id) ? 0.12 : -0.12)
-    delay += buffer.duration + 0.14
-    turns.set(id, turn + 1)
+  for (const [i, id] of speakers.entries()) {
+    const buffer = buffers[i]
+    if (!buffer) continue
+    const mood = id === 'shop' ? 'warm' : dialogueEmotion(id, lines.get(id)!, p)
+    const clip = greetings.choose(id, mood)
+    const pan = speakerOnRight(speakers, after.party[0].id, id) ? 0.12 : -0.12
+    play({ buffer, ...clip }, 0.75, 1, delay, pan)
+    delay += clip.duration + 0.1
   }
 }
 
@@ -263,7 +278,7 @@ export function playInteraction(before: GameState, after: GameState, action: Act
     point === 'capitalDrum'
   if (repeatable || action.type === 'close') signals.stop()
   interaction((repeatable ? signals : objects).cue(), before, after, action)
-  dialogue(before, after)
+  void dialogue(before, after)
 }
 
 export function sound(kind: string, audition = false) {
@@ -320,6 +335,7 @@ export function resume() {
     preview = new Layer(ctx, fx)
     signals = new Layer(ctx, fx)
     speech = new Layer(ctx, fx)
+    greetings = new Greetings(ctx)
     ambience = new Ambience(ctx, fx)
     mix()
     window.setInterval(play, 65)

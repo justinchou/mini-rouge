@@ -56,6 +56,30 @@ try {
     }
     const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / Math.max(a.length, 1))
     const stats = {}
+    // 浏览器实解每个音轨，逐段核对边界与响度，包含仅在支线或重玩时出现的人物。
+    const { Greetings } = await import('/src/audio/greetings.ts')
+    const { takes } = await import('/src/audio/voice-cues.ts')
+    const greetings = new Greetings(new OfflineAudioContext(1, 1, 44100))
+    let clips = 0
+    for (const [actor, { ends }] of Object.entries(takes)) {
+      const bank = await greetings.load(actor)
+      check(bank && bank.numberOfChannels === 1, actor + ' 声轨无法解码')
+      const pcm = bank.getChannelData(0)
+      let start = 0
+      for (const ms of ends) {
+        const end = Math.round((ms * bank.sampleRate) / 1000)
+        const sample = pcm.subarray(start, end)
+        check(end <= pcm.length && rms(sample) > 0.009, actor + ' 反应声缺失 ' + ms)
+        check(
+          sample.every((x) => Math.abs(x) < 1),
+          actor + ' 反应声削波 ' + ms
+        )
+        check(Math.abs(sample[0]) < 0.02 && Math.abs(sample.at(-1)) < 0.02, actor + ' 反应声切点 ' + ms)
+        start = end
+        clips++
+      }
+    }
+    stats.dialogue = { speakers: Object.keys(takes).length, clips }
     async function save(name, channels, rate) {
       const n = channels.length
       const data = new Int16Array(n * channels[0].length)
@@ -238,7 +262,7 @@ try {
     check(fingerprints.size === stats.skills.count, '技能同音 ' + JSON.stringify(stats.skills))
     // 真实上下文走游戏入口，采集总线压限后的输出。未启用乐谱，底噪与停播应为零。
     localStorage.setItem('mr-score', '1')
-    let ac, processor
+    let ac, processor, holdDecode
     const chunks = [],
       alive = new Set(),
       starts = []
@@ -246,6 +270,11 @@ try {
       constructor() {
         super()
         ac = this
+      }
+      async decodeAudioData(...args) {
+        const buffer = await super.decodeAudioData(...args)
+        if (holdDecode) await holdDecode()
+        return buffer
       }
       createDynamicsCompressor() {
         const bus = super.createDynamicsCompressor()
@@ -260,7 +289,7 @@ try {
         const start = src.start.bind(src)
         src.start = (...args) => {
           alive.add(src)
-          starts.push(args[0])
+          starts.push({ at: args[0], offset: args[1], duration: args[2], buffer: src.buffer })
           start(...args)
         }
         src.addEventListener('ended', () => alive.delete(src))
@@ -340,25 +369,93 @@ try {
     const next = (panel, type = 'next') => {
       const prev = scene
       scene = { ...prev, version: prev.version + 1, panel }
-      const count = starts.length
       api.playInteraction(prev, scene, { type })
-      return starts.length - count
     }
-    check(next(elder) === 1 && next({ ...elder }) === 0, '同一页重复发言')
-    await wait(240)
-    check(heard() > 0.001, '村长没有发声')
+    const until = async (ready, message) => {
+      const deadline = performance.now() + 4000
+      while (!ready()) {
+        check(performance.now() < deadline, message)
+        await wait(15)
+      }
+    }
+    const narration = { point: 'seal', speaker: '提灯', text: '铜片轻轻一震。' }
+    // 在真实 MP3 解码完成后才切页，确保即使资源随后可用，旧对白也不会被补播。
+    const cancelLoading = async (speaker, cancel) => {
+      const mark = starts.length
+      let release
+      holdDecode = () => new Promise((resolve) => (release = resolve))
+      next({ ...elder, point: 'note', speaker })
+      await until(() => release, speaker + ' 未加载人声')
+      holdDecode = undefined
+      cancel()
+      release()
+      await wait(60)
+      check(starts.length === mark, speaker + ' 在对白取消后补播')
+    }
+    await cancelLoading('守门人', () => next(narration))
+    await cancelLoading('面包师', () => next(null, 'close'))
+    await cancelLoading('钟匠奶奶', () => {
+      api.toggleMix('effects')
+      api.toggleMix('effects')
+    })
+    const speak = async (panel, count = 1) => {
+      const mark = starts.length
+      next(panel)
+      await until(() => starts.length >= mark + count, '对白未播放 ' + panel.text)
+      const queue = starts.slice(mark)
+      check(queue.length === count, '同页重复发言 ' + panel.text)
+      for (const { offset, duration, buffer } of queue) {
+        check(offset >= 0 && duration > 0 && offset + duration <= buffer.duration + 0.001, '语气音截取越界')
+        const pcm = buffer
+          .getChannelData(0)
+          .subarray(offset * buffer.sampleRate, (offset + duration) * buffer.sampleRate)
+        check(rms(pcm) > 0.001, '语气音片段空白')
+      }
+      return queue
+    }
+    const [first] = await speak(elder)
+    const beforeCopy = starts.length
+    next({ ...elder })
+    await until(() => heard() > 0.001, '村长没有发声')
+    check(starts.length === beforeCopy, '同一页重复发言')
     stats.elder = heard()
-    check(next(group) === 3, '同页三人各出声一次')
-    const queue = starts.slice(-3)
-    check(queue[2] - queue[1] > 0.33 && queue[1] - queue[0] > 0.33, '多人发言重叠')
-    check(next({ ...elder, step: 1, speakerRole: 'hero' }) === 1, '取名村长的主角没有出声')
-    check(next({ point: 'seal', speaker: '提灯', text: '铜片轻轻一震。' }) === 0, '旁白误出声')
+    const [second] = await speak({ ...elder, step: 7, text: '还记得钟匠奶奶教你的歌吗？' })
+    const [joke] = await speak({
+      ...elder,
+      step: 3,
+      text: '前天夜里我喊了一声「起床」，竟然是公鸡回了句「再睡会儿」。'
+    })
+    check(first.buffer === second.buffer && second.buffer === joke.buffer, '同一人物重复解码')
+    check(first.offset !== second.offset && second.offset !== joke.offset, '村长连续使用同一段语气音')
+    stats.elderOffsets = [first.offset, second.offset, joke.offset]
+    const queue = await speak(group, 3)
+    check(new Set(queue.map((v) => v.buffer)).size === 3, '三人共用了同一份录音')
+    for (let i = 1; i < queue.length; i++) {
+      check(queue[i].at >= queue[i - 1].at + queue[i - 1].duration, '多人发言重叠')
+    }
+    const [lead] = await speak({ ...elder, step: 1, speakerRole: 'hero' })
+    check(lead.buffer !== first.buffer, '取名村长的主角用了村长的声音')
+    const beforeNarration = starts.length
+    next(narration)
     await silent('fastForward')
-    next(group)
+    check(starts.length === beforeNarration, '旁白误出声')
+    const shop = { kind: 'shop', point: 'shop', step: 0, text: '给远行的人，和每一个会回家的人。' }
+    await speak(shop)
+    const opened = starts.length
+    next({ ...shop, text: '收好了。' }, 'buy')
+    await wait(70)
+    check(
+      starts.slice(opened).every((s) => s.duration == null),
+      '购物重复招呼'
+    )
+    await speak(group, 3)
     next(null, 'close')
     await silent('dialogueClosed')
-    check(next(elder, 'resume') === 0, '读档重复发言')
-    next(group)
+    const beforeResume = starts.length
+    next(elder, 'resume')
+    await wait(60)
+    check(starts.length === beforeResume, '读档重复发言')
+    await speak(group, 3)
     const step = () => footfall({ kind: 'land', foot: 'both', surface: 'wood', variant: 'hero' })
     update(0)
     step()
@@ -369,8 +466,8 @@ try {
     update(0)
     step()
     api.battleSound(event, 'impact', battle)
-    check(n === starts.length, '静音仍生成音源')
     await silent('effectsOff')
+    check(n === starts.length, '静音仍生成音源')
     api.toggleMix('effects')
     next(group)
     update(0)
