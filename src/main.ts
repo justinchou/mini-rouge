@@ -6,6 +6,7 @@ import './style.css'
 import './ui/interface.css'
 import './ui/journey.css'
 import './ui/instruments.css'
+import { mountTurntable } from './ui/turntable'
 import { replaySetup, stories, switchWorld, volume } from './ui/journey'
 import { destinations, type Ending, type Replay, type Story, type Keepsake } from '../shared/journey'
 import { landReady } from '../shared/lands'
@@ -179,6 +180,8 @@ function stop() {
   if (knob) knob.style.transform = ''
 }
 function renderLayer() {
+  const previous = layer.querySelector('.turntable-grip')
+  if (previous) measureField.unobserve(previous)
   layer.innerHTML = ''
   if (!popup) return
   const s = file?.state
@@ -202,6 +205,8 @@ function renderLayer() {
       case 'create':
       case 'restart':
         layer.innerHTML = ui.creation(chosen, draft, popup === 'restart')
+        measureField.observe(mountTurntable(layer.querySelector('.creating')!, stage))
+        stage.measure()
         break
       case 'rename':
       case 'legacy':
@@ -289,7 +294,10 @@ function render(last = '') {
     const field = base.querySelector('.field')
     if (field) measureField.observe(field)
   } else if (s.journey?.ending) base.innerHTML = volume(s, s.journey.ending, endingPage)
-  else if (s.panel) base.innerHTML = ui.dialogue(s, last)
+  else if (s.panel?.point === 'mirror') {
+    base.innerHTML = `<div class="fitting-room">${ui.dialogue(s, last)}</div>`
+    measureField.observe(mountTurntable(base.firstElementChild!, stage))
+  } else if (s.panel) base.innerHTML = ui.dialogue(s, last)
   else if (s.completed) base.innerHTML = ui.finish(s)
   else base.innerHTML = ui.hud(s, stage.nearest, stage.markers)
   for (const el of base.querySelectorAll('.dialog,.battlebar,.opponents,.leftTop,.tools.top,.party,#near'))
@@ -651,6 +659,9 @@ async function act(command: string) {
       stage.preview(chosen)
       renderLayer()
       return
+    case 'rotate':
+      stage.rotatePreview(id === 'front' ? undefined : (id === 'left' ? -1 : 1) * (Math.PI / 4))
+      return
     case 'confirmRestart':
       if (popup === 'overwrite') await send({ type: 'restart', role: chosen, name: draft })
       return
@@ -914,6 +925,21 @@ document.addEventListener('keydown', (e) => {
     return
   }
   if (e.target instanceof HTMLInputElement || (e.target as Element)?.matches('summary')) return
+  const root = popup ? layer : base
+  if (!stage.canMove && root.querySelector('.turntable')) {
+    const rotationKeys: Record<string, string> = { ArrowLeft: 'left', ArrowRight: 'right', Home: 'front' }
+    const direction = rotationKeys[e.code]
+    if (direction) {
+      e.preventDefault()
+      if (!e.repeat) void act('rotate:' + direction)
+      return
+    }
+    if ((e.target as Element).closest('.turntable') && ['Space', 'Enter', 'KeyE'].includes(e.code)) {
+      e.preventDefault()
+      if (!e.repeat && e.target instanceof HTMLButtonElement) e.target.click()
+      return
+    }
+  }
   if (stage.canMove && e.code === 'KeyK') {
     e.preventDefault()
     if (!e.repeat) stage.jump()
@@ -930,7 +956,6 @@ document.addEventListener('keydown', (e) => {
     return
   }
   const enterKey = ['Enter', 'Space', 'KeyE'].includes(e.code)
-  const root = popup ? layer : base
   const selector =
     !popup && base.querySelector('.dialog .choice') ? '.dialog .choice' : 'button:not(:disabled)'
   const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>(selector)).filter(

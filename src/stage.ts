@@ -53,6 +53,8 @@ export class Stage {
   private map?: MapId
   private state?: GameState
   private previewing = false
+  private previewFrame?: DOMRect
+  private rotation?: { yaw: number; target: number }
   private mode: Mode = 'title'
   private aim = v()
   private time = 0
@@ -130,6 +132,7 @@ export class Stage {
     this.map = map
     this.mode = mode
     this.previewing = false
+    this.rotation = undefined
     this.w = createWorld(
       map,
       mode === 'rescue' ? 'battle' : mode,
@@ -159,8 +162,25 @@ export class Stage {
     this.cast.place('hero', role, this.w.spawn, -0.38, 1, { id: role, lead: true, quality: 'near' })
     this.cameraFrame(1)
   }
+  private get previewActor() {
+    if (this.previewing) return this.pawns.get('hero')
+    const s = this.state
+    if (s?.panel?.point === 'mirror') return this.pawns.get(s.party[s.panel.step].id)
+  }
+  rotatePreview(delta?: number, drag = false) {
+    const actor = this.previewActor
+    if (!actor) return
+    const yaw = actor.rotation.y
+    const rotation = (this.rotation ??= { yaw, target: yaw })
+    if (delta === undefined) rotation.target = Math.round(rotation.yaw / (2 * Math.PI)) * 2 * Math.PI
+    else if (drag) {
+      rotation.yaw += delta
+      rotation.target = rotation.yaw
+    } else rotation.target += delta
+  }
   show(s: GameState, force = false, action?: Action) {
     this.movedAt = 0
+    if (s.panel?.point !== 'mirror') this.rotation = undefined
     const mode = s.battle
       ? 'battle'
       : (s.panel?.kind === 'ending' && s.panel.step < 13) ||
@@ -219,6 +239,7 @@ export class Stage {
   }
   measure() {
     const el = (name: string) => document.querySelector<HTMLElement>('#ui .' + name)?.getBoundingClientRect()
+    this.previewFrame = document.querySelector('.turntable-grip')?.getBoundingClientRect()
     this.tools = Array.from(
       document.querySelectorAll('.hud .leftTop,.hud .party,.hud .tools,.hud #near,.hud #stick,.hud .jump'),
       (e) => e.getBoundingClientRect()
@@ -428,20 +449,16 @@ export class Stage {
         : panel?.point === 'seal' && panel.kind === 'dialog' && panel.step >= 7
           ? shot([3.86, 1.45, 5.93], [3.27, 1.145, 4.34], 36)
           : panel?.point === 'mirror'
-            ? shot([2.63, 1.41, 2.37], [2.77, 0.97, -1.02], 41)
+            ? shot([2.48, 1.41, 2.37], [2.56, 0.97, -1.02], 41)
             : door
               ? shot([door.x + 1.56, 2.36, door.z + 4.1], [door.x, 1.19, door.z - 0.32], 39)
               : s && !this.playback
                 ? (this.cast.releaseShot ?? this.w.cameraShot?.(s, this.position))
                 : undefined
     if (this.previewing) {
-      const portrait = width <= 1
-      const p = spot(this.w.spawn, 1.08)
-      const distance = portrait ? 7.6 : 4.65
-      const offset = portrait ? v(0, -1.3, 0) : v(-0.17 * width * distance, 0, 0)
-      aim = p.clone().add(offset)
-      position = aim.clone().add(v(0, 1.05, distance))
-      fov = 39
+      aim = spot(this.w.spawn, 1)
+      position = aim.clone().add(v(0, 0.58, 3.95))
+      fov = 35
     } else if (this.mode === 'title' || this.mode === 'ending') {
       const plan = this.w.titleCamera
       aim = plan?.target.clone() ?? spot(this.w.spawn, 1.35).add(v(0, 0, -5))
@@ -498,7 +515,14 @@ export class Stage {
     const cut = panel?.point + '/' + (plan ? plan.fov : 0)
     if (this.focus !== cut && panel) speed = 1
     this.focus = cut
-    if (plan || top || bottom) {
+    const box = this.previewFrame
+    if (this.previewActor && box?.width && box.height) {
+      // 偏移取景框，保持视线对准人物。横竖屏都为武器和脚下控件留出位置。
+      cam.zoom = Math.min(box.height, box.width * (this.previewing ? 1.06 : 0.92)) / innerHeight
+      const x = (innerWidth - box.width) / 2 - box.left
+      const y = (innerHeight - box.height) / 2 - box.top
+      cam.setViewOffset(innerWidth, innerHeight, x, y, innerWidth, innerHeight)
+    } else if (plan || top || bottom) {
       const window = Math.min(
         1,
         this.mode === 'battle'
@@ -604,7 +628,16 @@ export class Stage {
     }
     this.playback?.project(this.camera)
     this.placeMarkers()
+    // 只在绘制试穿或选角这一帧时转身，行走和场景编排仍使用原本的朝向。
+    const model = this.rotation && this.previewActor
+    const yaw = model?.rotation.y
+    if (model && this.rotation) {
+      const r = this.rotation
+      r.yaw += (r.target - r.yaw) * (1 - Math.exp(-dt * 19))
+      model.rotation.y = r.yaw
+    }
     this.renderer.render(this.w.scene, this.camera)
+    if (model) model.rotation.y = yaw!
     for (const pawn of outside) pawn.visible = true
   }
   skip() {
