@@ -140,8 +140,8 @@ const exhibits: Record<string, Shot> = {
   sluice: shot([3.811, 2.49, -1.174], [5.09, 1.17, -5.831], 44),
   wheel: shot([-5.24, 3.57, -1.14], [-4.66, 1.57, -7.81], 48),
   organ: shot([0.534, 2.667, -5.421], [0, 1.146, -9.101], 46),
-  star: shot([-7.421, 2.841, 5.534], [-9, 1.244, 2], 42),
-  echo: shot([8.044, 2.841, 0.77], [9, 1.241, -3.28], 43),
+  star: shot([-8.56, 2.61, 5.46], [-9, 1.72, 2], 38),
+  echo: shot([7.63, 2.92, 0.19], [9, 1.67, -3.3], 38),
   bridge: shot([3.82, 4.112, 5.486], [0, 1.03, -2.097], 48),
   net: shot([-4.873, 2.732, 10.435], [-6.811, 0.882, 6.21], 45),
   tracks: shot([-3.484, 3.923, 6.093], [-3.746, -0.329, 3.44]),
@@ -152,6 +152,7 @@ const exhibits: Record<string, Shot> = {
 function firstCamera(s: GameState, hero?: Pos) {
   const p = s.panel
   if (p) {
+    if (p.point === 'stairs' && p.step === 0) return exhibits.echo
     if (p.point === 'bridge' && p.step >= 4) return shot([0, 5.461, 1.981], [0, 1.376, -13], 54)
     return exhibits[p.point]
   }

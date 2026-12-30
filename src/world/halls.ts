@@ -3,6 +3,7 @@ import { Garden, ground, path, patch, pine, boulder, river } from './land'
 import { chest, lantern, lamp, cottage } from './village'
 import { part, brass, rimGold, ink, iron, cable, gear } from './workshop'
 import { wheel } from './mill'
+import { echoStone, starLamps } from './observatory'
 import * as T from 'three'
 
 const copper = 0xbf8040,
@@ -336,54 +337,8 @@ export function tower(g: Garden) {
       candle(g, x, z, 1.01 + 0.167 * i)
     }
   }
-  for (const [x, z] of [
-    [-9, 2],
-    [9, -3.3]
-  ]) {
-    g.land.cylinder(0x667695, [x, 0.484, z], 0.633, 0.977, 0.956, 8)
-    g.land.cylinder(copper, [x, 0.941, z], 0.738, 0.777, 0.19, 8)
-    const crystal = new Clay()
-    const lights: ReturnType<Garden['glow']>[] = []
-    const star = x < 0
-    if (star) {
-      for (let i = 0; i < 3; i++) {
-        const color = [0xffbb4b, 0xf8eeff, 0x62ceff][i]
-        const dx = x + 0.626 * (i - 1),
-          y = i === 1 ? 2.26 : 1.79
-        g.land.bar(copper, [x + 0.37 * (i - 1), 1, z], [dx, y - 0.257, z], 0.072)
-        g.land.ring(copper, [dx, y, z], 0.306, 0.034)
-        crystal.rock(color, [dx, y, z], [0.206, 0.223, 0.185])
-        lights.push(g.glow([dx, y, z + 0.193], 1.81, 0.82, color))
-      }
-    } else {
-      crystal.rock(0xfcb960, [x, 1.776, z], [0.41, 0.659, 0.411])
-      lights.push(g.glow([x, 1.79, z + 0.328], 2.38, 0.69, 0xffc473))
-    }
-    const gem = crystal.mesh(true),
-      id = star ? 'star' : 'echo'
-    g.scene.add(gem)
-    g.states[id] = (s) => {
-      for (const light of lights) light.visible = s === 'done'
-      gem.material.color.set(s === 'done' ? 0xffffff : 0x6c74bc)
-    }
-    g.states[id]('inactive')
-    if (star) {
-      const pools = lights.map((_, i) => {
-        const pool = new T.PointLight([0xffad36, 0xdacfff, 0x53cbff][i], 0, 3.183)
-        pool.position.set(x + 0.643 * (i - 1), 1.341, z + 0.631)
-        g.scene.add(pool)
-        return pool
-      })
-      g.sync.push((s) => {
-        const n = s.flags.star ? 3 : s.puzzle.star || 0
-        pools.forEach((lamp, i) => {
-          lamp.intensity = i < n ? 2.11 : 0
-          lights[i].visible = i < n
-        })
-      })
-    }
-    g.block(x, z, 1.08)
-  }
+  starLamps(g, -9, 2)
+  echoStone(g, 9, -3.3)
   chest(g, 'tChest', -9.75, -9.92)
   const straps = part(g, 'DroppedRestraints', [0.044, 0.061, -9.211], (b) => {
     b.ring(0x953325, [0, 0, 0], 0.554, 0.036, [1.571, 0, 0])

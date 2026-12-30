@@ -2,7 +2,7 @@ import type { Choice, GameState } from '../../shared/game'
 import { routes } from '../../shared/lands/ridge'
 import { esc, icon } from '../ui'
 import { groveDiagram } from './grove'
-import { badge, buttons, dot, gold, mint, sky } from './etching'
+import { badge, buttons, dot, gold, mint } from './etching'
 import { groveBells, relayKeys } from './signals'
 import { capitalPage } from './capital'
 import { saltPage } from './salt'
@@ -126,7 +126,7 @@ function symbolKey(point: string, id: string) {
   const n = Number(id)
   if (point === 'organ') return icon(symbols[n])
   if (point === 'star') {
-    const tint = [sky, gold, '#e4e4df'][n]
+    const tint = ['#55adff', '#ffbd41', '#e5ebf2'][n]
     return badge(
       dot(20, 20, 15, 'none', tint) +
         '<path d="M20 8L23 17 32 20 23 23 20 32 17 23 8 20 17 17Z" fill="' +
@@ -135,7 +135,10 @@ function symbolKey(point: string, id: string) {
       tint
     )
   }
-  if (point === 'echo') return badge(n ? '<path d="M3 20H37" stroke-width="6"/>' : dot(20, 20, 4, gold))
+  if (point === 'echo')
+    return n
+      ? badge('<path d="M5 20H35" stroke-width="6"/>', '#bbcfff')
+      : badge(dot(20, 20, 5, '#85ffea', '#85ffea'))
   const signs = [
     'M6 35L25 15M11 29Q7 10 34 6Q33 35 11 29ZM19 21V15M15 25H22',
     'M20 25C2 33 2 18 12 17C1 4 19 2 20 11C23 1 39 5 29 17C42 19 35 33 20 25ZM16 18A4 4 0 1 0 24 18A4 4 0 1 0 16 18M20 25V37',

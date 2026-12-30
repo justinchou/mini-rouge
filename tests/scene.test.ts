@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, after } from 'node:test'
-import { Mesh, Raycaster, Vector3 } from 'three'
+import { BufferGeometry, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
+import { advance } from '../server/engine'
 import { createWorld, type World } from '../src/world'
 import { environment } from '../src/audio/ambience'
 import { waterline } from '../src/world/land'
@@ -301,4 +302,53 @@ test('清晨保留八扇门与全部旧入口，门闩先于门板，闭合后�
     }
   }
   assert.equal(count, 8)
+})
+
+test('星灯依次点亮，银灯保留中性色，龙吟的两短三长可纠错和接续', () => {
+  const s = initialState()
+  s.map = 'tower'
+  s.flags.watcher = true
+  advance(s, { type: 'interact', id: 'altar' })
+  const w = createWorld('tower', 'explore', undefined, s)
+  const mesh = (name: string) => w.scene.getObjectByName(name) as Mesh<BufferGeometry, MeshBasicMaterial>
+  const choose = (id: string) => {
+    const before = structuredClone(s)
+    const action = { type: 'choose', id } as const
+    advance(s, action)
+    w.syncState!(s, before, action)
+    w.update(0.1, 0.1)
+  }
+  try {
+    const lamps = ['GoldLamp', 'SilverLamp', 'BlueLamp'].map(mesh)
+    const note = (i: number) => mesh('EchoNote' + i)
+    assert.ok(!note(0).visible)
+    for (const [step, id] of ['', '1', '2', '0'].entries()) {
+      if (id) choose(id)
+      assert.deepEqual(lamps.map((m) => m.material.color.r > 1), [step > 0, step > 1, step > 2])
+      const colors = lamps.map((m) => new Vector3().fromBufferAttribute(m.geometry.getAttribute('color'), 0))
+      assert.ok(colors[0].x > colors[0].z * 3)
+      assert.ok(colors[2].z > colors[2].x * 3)
+      assert.ok(colors[1].x / colors[1].z > 0.82 && colors[1].x / colors[1].z < 1.1)
+    }
+    while (s.panel?.point === 'star') advance(s, { type: 'next' })
+    advance(s, { type: 'interact', id: 'echo' })
+    w.syncState!(s)
+    choose('0')
+    assert.ok(note(0).visible && note(0).material.color.r > 1)
+    choose('1')
+    assert.ok(note(0).material.color.r < 1)
+    for (const id of ['0', '0', '1']) choose(id)
+    assert.ok(mesh('EchoWave').visible)
+    w.syncState!(structuredClone(s))
+    w.update(0.05, 0.2)
+    assert.ok(!mesh('EchoWave').visible)
+    assert.ok(note(2).material.color.r > 1 && note(3).material.color.r < 1)
+    choose('1')
+    choose('1')
+    assert.equal(s.panel?.point, 'stairs')
+    assert.ok(note(4).material.color.r > 1)
+    assert.ok(w.cameraShot!(s))
+  } finally {
+    w.dispose()
+  }
 })
