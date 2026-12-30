@@ -299,7 +299,9 @@ export function portrait(m: Sculpt, role: string) {
       }
   }
   // 发根从发旋出发，先压实后脑、再逆卷鬓角和刘海。细股随主束一同受光。
-  m.oval(hair, F.Hair, [0, 1.49, -0.083], [0.295, 0.271, 0.245], m.res(28))
+  const hooded = priest || ranger
+  const crown: Point = hooded ? [0.262, 0.219, 0.206] : [0.295, 0.271, 0.245]
+  m.oval(hair, F.Hair, [0, 1.49, -0.083], crown, m.res(28))
   if (hero) {
     m.oval(hair, F.Hair, [0, 1.598, 0.036], [0.287, 0.177, 0.201], m.res(31))
     for (const s of sides)
@@ -392,9 +394,16 @@ export function portrait(m: Sculpt, role: string) {
       lock(
         [
           [0.2 * sin(a), 1.58, 0.22 * cos(a), 0.045],
-          [0.28 * sin(a), 1.394, 0.245 * cos(a) - 0.049, 0.072],
-          [0.271 * sin(a + curl), 1.253, 0.269 * cos(a + curl) - 0.039, 0.073],
-          [0.26 * sin(a + 0.1 - curl), 1.151, 0.29 * cos(a + 0.1 - curl) - 0.02, 0.081],
+          // 牧师的卷发收在兜帽里，过后颈的帽沿才向外翻。
+          priest
+            ? [0.238 * sin(a), 1.394, 0.184 * cos(a) - 0.078, 0.057]
+            : [0.28 * sin(a), 1.394, 0.245 * cos(a) - 0.049, 0.072],
+          priest
+            ? [0.202 * sin(a + curl), 1.253, 0.156 * cos(a + curl) - 0.086, 0.056]
+            : [0.271 * sin(a + curl), 1.253, 0.269 * cos(a + curl) - 0.039, 0.073],
+          priest
+            ? [0.18 * sin(a + 0.1 - curl), 1.151, 0.139 * cos(a + 0.1 - curl) - 0.109, 0.064]
+            : [0.26 * sin(a + 0.1 - curl), 1.151, 0.29 * cos(a + 0.1 - curl) - 0.02, 0.081],
           [0.309 * sin(a + 0.15), 1.04 + length, 0.318 * cos(a + 0.15) - 0.024, 0.054],
           [
             0.353 * sin(a + 0.22 + curl),
@@ -412,7 +421,7 @@ export function portrait(m: Sculpt, role: string) {
     lock(
       [
         [0.08 * s, 1.657, 0.064, 0.044],
-        [0.216 * s, 1.576, 0.111, 0.088],
+        [0.216 * s, 1.576, 0.111, hooded ? 0.062 : 0.088],
         [0.246 * s, 1.495, 0.106, 0.061],
         [0.238 * s, 1.403, 0.127, 0.047],
         [0.231 * s, 1.333, 0.15, 0.003]
