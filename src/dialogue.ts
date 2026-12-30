@@ -134,7 +134,9 @@ function script(s: GameState, p: Panel): Parts | undefined {
     case '有一格没落在水上':
       return s.journey?.regions.length ? ['harborLan'] : ['lead', 'harborLan']
     case '六顶帐，两根杆':
-      return s.flags.saltCall ? ['saltLiang', 'saltShuo', 'lead', 'saltShuo'] : ['saltShuo', 'lead', 'saltShuo']
+      return s.flags.saltCall
+        ? ['saltLiang', 'saltShuo', 'lead', 'saltShuo']
+        : ['saltShuo', 'lead', 'saltShuo']
     case '请按家数领汤':
     case '两次同向': {
       const order: Parts = p.title === '请按家数领汤' ? ['saltShuo'] : []
@@ -182,12 +184,16 @@ function conversation(s: GameState, p: Panel, text: string): Passage[] {
     const tag = before.split(/[。？！\n，]/).at(-1)!
     const part = order?.[index++]
     if (part === null) continue
-    let speaker: Speaker | undefined = part === 'lead' ? s.party[0].id : part ?? names.get(tag)
+    let speaker: Speaker | undefined = part === 'lead' ? s.party[0].id : (part ?? names.get(tag))
     const prefix = names.has(tag) || (speaker === s.party[0].id && tag === s.party[0].name) ? tag : ''
     const attribution = before.replace(/(?:小声提醒|说|问|看着缆绳图)[，：]?$/, '')
     if (!speaker && attribution !== before) speaker = names.get(attribution.split(/[。？！\n，]/).at(-1)!)
     if (!speaker && /[。！？…]」[。！？，]?$/.test(quote)) {
-      const sentence = before.trimEnd().replace(/。$/, '').split(/[。？！\n]/).at(-1)!
+      const sentence = before
+        .trimEnd()
+        .replace(/。$/, '')
+        .split(/[。？！\n]/)
+        .at(-1)!
       if (/[。\n]$/.test(before) && !/写下|刻着|信上|欠条|小字|纸上|题字|信封|铅笔/.test(sentence)) {
         speaker = [...names].find(([name]) => sentence.startsWith(name))?.[1]
         if (!speaker && /^[她他]/.test(sentence)) speaker = recent.at(-1)
@@ -197,11 +203,14 @@ function conversation(s: GameState, p: Panel, text: string): Passage[] {
       if (!speaker && p.point === 'summitRelease') speaker = names.get(quote.slice(3).split('。')[0])
     }
     if (!speaker) continue
-    const name = speaker === 'capitalWen' && !s.flags.capitalWen ? '窗边的老人'
-      : speaker === 'saltLiang' && p.title === '端汤的人' ? p.title
-      : prefix || s.party.find((a) => a.id === speaker)?.name || profiles[speaker].name
-    const hidden = (p.point === 'postroadBox' && !s.flags.postroadBox) ||
-      (speaker === 'saltJi' && p.title === '一只空碗')
+    const name =
+      speaker === 'capitalWen' && !s.flags.capitalWen
+        ? '窗边的老人'
+        : speaker === 'saltLiang' && p.title === '端汤的人'
+          ? p.title
+          : prefix || s.party.find((a) => a.id === speaker)?.name || profiles[speaker].name
+    const hidden =
+      (p.point === 'postroadBox' && !s.flags.postroadBox) || (speaker === 'saltJi' && p.title === '一只空碗')
     if (before.length > prefix.length) result.push({ text: before.slice(0, before.length - prefix.length) })
     result.push({ speaker, name: hidden ? '???' : name, hidden, prefix, text: prefix + quote })
     offset = match.index! + quote.length
@@ -228,6 +237,9 @@ export function spokenBy(s: GameState): Speaker[] {
 }
 
 export function speakerOnRight(speakers: Speaker[], lead: Role, speaker: Speaker): boolean {
-  return speaker === lead || speaker === 'childhood' ||
+  return (
+    speaker === lead ||
+    speaker === 'childhood' ||
     (!speakers.includes(lead) && speakers.indexOf(speaker) % 2 === 1)
+  )
 }

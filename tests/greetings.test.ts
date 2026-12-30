@@ -22,7 +22,10 @@ test('每名队员、村民、路人和童年回忆各有两种短声，起落�
       const samples = clip.getChannelData(0)
       const rms = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length)
       assert.ok(rms > 0.06 && rms < 0.6, id)
-      assert.ok(samples.every((v) => Math.abs(v) <= 1), id)
+      assert.ok(
+        samples.every((v) => Math.abs(v) <= 1),
+        id
+      )
       assert.ok(samples[0] === 0 && samples.at(-1) === 0, id)
     }
   }

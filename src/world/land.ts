@@ -246,7 +246,13 @@ export function ground(
   }
 }
 
-export function rim(g: Garden, rx: number, rz: number, center = 0, clear?: (x: number, z: number) => boolean) {
+export function rim(
+  g: Garden,
+  rx: number,
+  rz: number,
+  center = 0,
+  clear?: (x: number, z: number) => boolean
+) {
   for (let i = 0; i < 104; i++) {
     const a = (i * TAU) / 104
     const m = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)))

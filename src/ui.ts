@@ -429,8 +429,18 @@ export function dialogue(s: GameState, last = '') {
       }
       const self = speaker === lead || speaker === 'childhood'
       const right = speakerOnRight(speakers, lead, speaker)
-      const who = hidden ? 'unknown' : self ? 'self' : Object.hasOwn(ROLES, speaker) ? 'ally-' + speaker : 'local'
-      const face = hidden ? icon('help', 32) : isGuest(speaker) ? icon(guests[speaker].icon) : portrait(speaker, lead)
+      const who = hidden
+        ? 'unknown'
+        : self
+          ? 'self'
+          : Object.hasOwn(ROLES, speaker)
+            ? 'ally-' + speaker
+            : 'local'
+      const face = hidden
+        ? icon('help', 32)
+        : isGuest(speaker)
+          ? icon(guests[speaker].icon)
+          : portrait(speaker, lead)
       const label = esc(name)
       const nametag = `<b class="signature" data-name="${label}">${esc(prefix)}</b>`
       return `<span class="turn ${who}${right ? ' right' : ''}" role="group" aria-label="${label}"><span class="likeness" aria-hidden="true">${face}</span><span class="balloon">${nametag}${esc(text.slice(prefix.length))}</span></span>`

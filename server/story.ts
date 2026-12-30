@@ -111,7 +111,10 @@ function stories(s: GameState): Record<string, Speech[]> {
             [lead, '那他……'],
             [ranger, '他在山那边开了家馅饼铺！寄给我的信全给迷路的邮差带去了别的地方。'],
             [ranger, '所以嘛，我最讨厌等消息了。找钟的事带我一个。走吧，我保证接下来只看地面。'],
-            ['游侠 · ' + ranger.name, ranger.name + '加入队伍。破甲箭能削弱敌人的护甲。现在可以为两位队员下令了。']
+            [
+              '游侠 · ' + ranger.name,
+              ranger.name + '加入队伍。破甲箭能削弱敌人的护甲。现在可以为两位队员下令了。'
+            ]
           ],
     tracks: [
       [ranger, '看地上这道半圆。铜绿，划痕……谁拖着晨钟从这里经过？'],
@@ -129,7 +132,10 @@ function stories(s: GameState): Record<string, Speech[]> {
       [ranger, '那当然。对了，我们是从哪条路来的？'],
       ['吊桥', '木板落下的一瞬间，桥那边飞出一只白鸽。它腿上绑着两个潮湿的信筒。'],
       ['磨坊的便条', '「水轮倒着转，该关的闸门全开着。麻烦借我一双绝缘手套，越厚越好。' + mill.name + '。」'],
-      ['教堂的便条', '「有人在空荡荡的礼拜堂里弹起了琴。要是胆子够大，能来陪我一会儿吗？' + church.name + '。」'],
+      [
+        '教堂的便条',
+        '「有人在空荡荡的礼拜堂里弹起了琴。要是胆子够大，能来陪我一会儿吗？' + church.name + '。」'
+      ],
       [ranger, '两封都是昨夜写的。怪不得鸽子急得叼我的帽子。好了，信我收到了，你先去树上歇歇。'],
       ['森林岔路', '漫过堤岸的水淹没了去教堂的路。先去磨坊修好水轮，让大水退去。']
     ],
@@ -261,7 +267,10 @@ function stories(s: GameState): Record<string, Speech[]> {
             [healer, '那时修女婆婆就站在我身后。后来我才知道，第一次来给我讲睡前故事时，她也怕黑。'],
             [healer, '可她还是走过了那么长一条没有灯的走廊，一直走到我床前。'],
             [healer, '如果它受伤了，我能帮上忙。能不能让我走在中间？最后一个人看不见身后……'],
-            ['牧师 · ' + healer.name, healer.name + '加入队伍。祈愿可以恢复同伴的生命，也可以扶起倒下的队员。']
+            [
+              '牧师 · ' + healer.name,
+              healer.name + '加入队伍。祈愿可以恢复同伴的生命，也可以扶起倒下的队员。'
+            ]
           ],
     star: [
       ['观星台', '三盏星灯一一点亮。脚下的石板像一面映着夜空的湖，银光里慢慢浮现出一条上山的小路。'],
@@ -344,7 +353,14 @@ function scene(s: GameState, id: string, step = 0, lines = stories(s)[id]) {
   const choices: Choice[] = []
   if (id === 'ending' && step === 2) choices.push({ id: 'ring', label: '敲响两声晨钟' })
   if (id === 'gate' && last) choices.push({ id: 'fight', label: '追回面粉' })
-  show(s, id, speaker, text, { step, speaker, speakerRole, cue, choices, kind: id === 'ending' ? 'ending' : 'dialog' })
+  show(s, id, speaker, text, {
+    step,
+    speaker,
+    speakerRole,
+    cue,
+    choices,
+    kind: id === 'ending' ? 'ending' : 'dialog'
+  })
 }
 
 const links: Record<string, string> = {
@@ -509,8 +525,7 @@ function explore(s: GameState, id: string) {
       return scene(s, id)
     case 'boar':
       if (!f.tracks) return say('树影里', '野猪的獠牙在暗处闪闪发亮。先查清这里发生了什么。')
-      if (!f.wolf)
-        return tell('ranger', '得想个办法让箭在雾里也能看清楚。去看看那只咬着红布的夜行狼。')
+      if (!f.wolf) return tell('ranger', '得想个办法让箭在雾里也能看清楚。去看看那只咬着红布的夜行狼。')
       return begin(s, id)
     case 'bridge':
       if (!f.boar) return say('悬起的吊桥', '野猪把桥桩当作了磨牙石，得先把它引开。')

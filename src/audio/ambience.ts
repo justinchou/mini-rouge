@@ -151,7 +151,7 @@ export class Ambience {
       if (key === 'wheel') {
         // 依照积累的转角打水，手推时只剩滴水声。
         const speed = wheelSpeed(s)
-        this.paddle -= Math.min(dt, 0.12) * (speed ? speed * blades / (2 * Math.PI) : 1 / 1.48)
+        this.paddle -= Math.min(dt, 0.12) * (speed ? (speed * blades) / (2 * Math.PI) : 1 / 1.48)
         if (this.paddle <= 0) {
           const play = this.beats.cue(pan)
           if (speed) {

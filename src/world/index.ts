@@ -165,11 +165,7 @@ function firstCamera(s: GameState, hero?: Pos) {
       s.map === 'forest'
         ? Math.min(1, (-hero.x - 3.821) * 0.39, (-hero.z - 6) * 0.38)
         : Math.min(1, (1 - hero.z) * 0.38, (hero.z + 9) * 0.4)
-    return shot(
-      [hero.x, 10.8 - d, hero.z + 10.1 + d * 0.5],
-      [hero.x, 0.77 * d, hero.z - d * 2.1],
-      42 + 4 * d
-    )
+    return shot([hero.x, 10.8 - d, hero.z + 10.1 + d * 0.5], [hero.x, 0.77 * d, hero.z - d * 2.1], 42 + 4 * d)
   }
   if (
     s.map === 'forest' &&

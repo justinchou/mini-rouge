@@ -22,7 +22,12 @@ test('四种开局按实际职业发言，童年、初遇、训练、委托和�
       const ids = spokenBy(s)
       if (p.kind === 'victory' || p.kind === 'puzzle') assert.deepEqual(ids, [])
       if (p.kind === 'dialog' || p.kind === 'ending') {
-        assert.equal(passages(s).map((part) => part.text).join(''), p.text)
+        assert.equal(
+          passages(s)
+            .map((part) => part.text)
+            .join(''),
+          p.text
+        )
         assert.doesNotMatch(p.text, /\[object Object\]/)
         voices.set(p.point + p.step, ids)
         if (p.point === 'training') assert.deepEqual(ids, [s.party[p.step].id])
@@ -37,13 +42,32 @@ test('四种开局按实际职业发言，童年、初遇、训练、委托和�
       }
     }
     for (const [key, id] of Object.entries({
-      elder0: 'elder', elder1: role, elder2: 'elder', elder10: '',
-      seal0: '', seal3: 'childhood', seal4: 'chime', seal7: role, seal8: '',
-      net0: recruit(s, 'net'), net1: role, net2: recruit(s, 'net'),
-      bridge4: '', bridge5: '', metMage0: recruit(s, 'mage'), stairs0: 'towerGuard',
-      metHealer0: recruit(s, 'healer'), hymn0: '', star0: '',
-      ending0: role, ending1: recruit(s, 'net'), ending3: '', ending5: '', ending14: ''
-    })) assert.deepEqual(voices.get(key), id ? [id] : [], key)
+      elder0: 'elder',
+      elder1: role,
+      elder2: 'elder',
+      elder10: '',
+      seal0: '',
+      seal3: 'childhood',
+      seal4: 'chime',
+      seal7: role,
+      seal8: '',
+      net0: recruit(s, 'net'),
+      net1: role,
+      net2: recruit(s, 'net'),
+      bridge4: '',
+      bridge5: '',
+      metMage0: recruit(s, 'mage'),
+      stairs0: 'towerGuard',
+      metHealer0: recruit(s, 'healer'),
+      hymn0: '',
+      star0: '',
+      ending0: role,
+      ending1: recruit(s, 'net'),
+      ending3: '',
+      ending5: '',
+      ending14: ''
+    }))
+      assert.deepEqual(voices.get(key), id ? [id] : [], key)
   }
 })
 
@@ -53,9 +77,21 @@ test('同页多人、穿插动作和回访时不漏字，题字与书信静默',
   join(s, 'ranger')
   for (const [title, text, expected] of [
     ['阿谷', '车上都是桥板。', ['ridgeCourier']],
-    ['已送达', '禾婶「今天见面啦。」\n石伯「早！」禾婶忙着翻饼。阿谷「让我尝尝。」', ['ridgeHe', 'ridgeLetter', 'ridgeCourier']],
-    ['给面包坊的退信', '面包师「多来一个？」\n月·麦_01「它最小。」\n「那外面是谁？」\n「送它来的人。」', ['baker', 'healer', 'baker', 'healer']],
-    ['老梁和小霁', '小霁「爹，我想喝水。」\n老梁在空中转了转手腕。「我该给她拿哪只杯？」', ['saltJi', 'saltLiang']],
+    [
+      '已送达',
+      '禾婶「今天见面啦。」\n石伯「早！」禾婶忙着翻饼。阿谷「让我尝尝。」',
+      ['ridgeHe', 'ridgeLetter', 'ridgeCourier']
+    ],
+    [
+      '给面包坊的退信',
+      '面包师「多来一个？」\n月·麦_01「它最小。」\n「那外面是谁？」\n「送它来的人。」',
+      ['baker', 'healer', 'baker', 'healer']
+    ],
+    [
+      '老梁和小霁',
+      '小霁「爹，我想喝水。」\n老梁在空中转了转手腕。「我该给她拿哪只杯？」',
+      ['saltJi', 'saltLiang']
+    ],
     ['又到交班时', '「今天，两个人一起修钟……」石伯才刚开了个头，禾婶就笑弯了腰。', ['ridgeLetter']],
     ['回信', '诺尔指了指牌子上的「南岸」。\n小霁「我来。」她把信收好。', ['saltJi']],
     ['小小的信', '「明天换我讲。」\n禾婶认出自己的字。', []],
@@ -64,7 +100,12 @@ test('同页多人、穿插动作和回访时不漏字，题字与书信静默',
   ] as const) {
     show(s, 'ridgeAside', title, text)
     assert.deepEqual(spokenBy(s), expected, title)
-    assert.equal(passages(s).map((p) => p.text).join(''), text)
+    assert.equal(
+      passages(s)
+        .map((p) => p.text)
+        .join(''),
+      text
+    )
   }
 })
 
@@ -91,7 +132,12 @@ test('主角与阿澜、朔、青禾同名时，按各地的通关顺序确定�
     const visit = (id: string, ...choices: string[]) => {
       advance(s, { type: 'interact', id })
       for (const id of choices) advance(s, { type: 'choose', id })
-      assert.equal(passages(s).map((line) => line.text).join(''), s.panel!.text)
+      assert.equal(
+        passages(s)
+          .map((line) => line.text)
+          .join(''),
+        s.panel!.text
+      )
       const result = spokenBy(s)
       advance(s, { type: s.panel!.canClose ? 'close' : 'next' })
       return result
@@ -139,13 +185,19 @@ test('铜卫长的碑文、悬梯带队和和平路线区分动作与发言', ()
   assert.deepEqual(spokenBy(s), [])
   climb(s, 1, 'mage')
   assert.equal(s.panel!.speakerRole, 'mage')
-  assert.deepEqual(passages(s).map((part) => part.speaker), [undefined, 'mage'])
+  assert.deepEqual(
+    passages(s).map((part) => part.speaker),
+    [undefined, 'mage']
+  )
   delete s.panel!.speakerRole
   assert.deepEqual(spokenBy(s), ['mage'])
   climb(s, 8)
   assert.deepEqual(spokenBy(s), ['towerGuard'])
 
-  for (const [id, answers] of [['wolf', ['1', '2', '0']], ['rat', ['1', '0', '2']]] as const) {
+  for (const [id, answers] of [
+    ['wolf', ['1', '2', '0']],
+    ['rat', ['1', '0', '2']]
+  ] as const) {
     const path = initialState('ranger')
     path.party[0].name = '村长'
     path.map = id === 'wolf' ? 'forest' : 'mill'
@@ -161,39 +213,80 @@ test('剧情人物使用各自身份，隐名时保留声音，书信没有人�
   const s = initialState()
   join(s, 'ranger')
   for (const [point, title, text, expected] of [
-    ['ridgeAside', '第一班邮车', '铜卫「按例收桥。」\n石伯挥旗。阿谷「等等。」', ['ridgeGuard', 'ridgeCourier']],
+    [
+      'ridgeAside',
+      '第一班邮车',
+      '铜卫「按例收桥。」\n石伯挥旗。阿谷「等等。」',
+      ['ridgeGuard', 'ridgeCourier']
+    ],
     ['harborTow', '逆潮引航台', '诺尔看着缆绳图「拉错一头，午饭就下海了。」', ['ranger']],
     ['saltAside', '沙尾村', '孩子们把旧信叠成了船。「今年车还来吗？」', ['sandKids']],
     ['saltAside', '不会漏的水袋', '摊主「替我送给东脊的送水人吧。」', ['saltVendor']],
-    ['saltAside', '两张挨在一起的票', '老梁摘下帽子。「上回也是这样吗？」\n「这回多了一根松针！」', ['saltLiang', 'saltJi']],
+    [
+      'saltAside',
+      '两张挨在一起的票',
+      '老梁摘下帽子。「上回也是这样吗？」\n「这回多了一根松针！」',
+      ['saltLiang', 'saltJi']
+    ],
     ['groveAside', '药童往后缩了缩', '药童问「老陶的轮芯也带出来了吗？」', ['groveApprentice']],
     ['groveAside', '陶轮的配重', '药童说「他走得慢，我们就替他带一段」。', ['groveApprentice']],
-    ['capitalAside', '工牌磨白的那一行', '「守护者，闻砚。同班，照月。」有人在牌后夹了张纸，「请把花放窗边」。', ['capitalWen']],
+    [
+      'capitalAside',
+      '工牌磨白的那一行',
+      '「守护者，闻砚。同班，照月。」有人在牌后夹了张纸，「请把花放窗边」。',
+      ['capitalWen']
+    ],
     ['capitalAside', '两个针孔 · 发与收', '缆工 · 发四、收四。「人到了，船空着回来。」', []],
-    ['summitBook', '封印台的交班簿', '「来了。」闻砚望向你身后。\n「再往前看一点。」', ['capitalWen', 'hero']],
+    [
+      'summitBook',
+      '封印台的交班簿',
+      '「来了。」闻砚望向你身后。\n「再往前看一点。」',
+      ['capitalWen', 'hero']
+    ],
     ['summitAside', '封印台的交班簿', '背面是很小的字。「手离印前，下一只手先放上来。」', []],
     ['summitReceipt', '第一位过路人', '货郎从担子里抽出一只湿信封。「你寄给你自己的？」', ['summitReceipt']],
-    ['summitAside', '第一位过路人', '「我得知道它能不能走到。」\n「能。邮费也是真的。」', ['hero', 'summitReceipt']],
+    [
+      'summitAside',
+      '第一位过路人',
+      '「我得知道它能不能走到。」\n「能。邮费也是真的。」',
+      ['hero', 'summitReceipt']
+    ],
     ['postroadAside', '旧门楼', '「里街从拱内起算，门背压拱纹。」豆青递给你三张空纸。', ['postroadQing']]
   ] as const) {
     show(s, point, title, text)
     assert.deepEqual(spokenBy(s), expected, title)
-    assert.equal(passages(s).map((p) => p.text).join(''), text)
+    assert.equal(
+      passages(s)
+        .map((p) => p.text)
+        .join(''),
+      text
+    )
   }
   show(s, 'postroadBox', '闩上的大信箱', '「我不认得。」你差点以为是只会说话的信箱。')
   assert.equal(passages(s)[0].name, '???')
   assert.deepEqual(spokenBy(s), ['postroadQing'])
   show(s, 'groveRescue', '小栎送来的树皮', '小栎说「最后一个也得出来」。把肩铃留给哪一筐？')
-  assert.deepEqual(passages(s).map((p) => p.text), ['小栎说', '「最后一个也得出来」。', '把肩铃留给哪一筐？'])
+  assert.deepEqual(
+    passages(s).map((p) => p.text),
+    ['小栎说', '「最后一个也得出来」。', '把肩铃留给哪一筐？']
+  )
 })
 
 test('主角与同名人物交替发言，左右位置稳定', () => {
   const s = initialState('mage')
   s.party[0].name = '面包师'
-  show(s, 'ridgeBreakfast', '给面包坊的退信', '面包师「多来一个？」\n面包师「它最小。」\n「外面是谁？」\n「送它来的人。」')
+  show(
+    s,
+    'ridgeBreakfast',
+    '给面包坊的退信',
+    '面包师「多来一个？」\n面包师「它最小。」\n「外面是谁？」\n「送它来的人。」'
+  )
   const order = spokenBy(s)
   assert.deepEqual(order, ['baker', 'mage', 'baker', 'mage'])
-  assert.deepEqual(order.map((id) => speakerOnRight(order, 'mage', id)), [false, true, false, true])
+  assert.deepEqual(
+    order.map((id) => speakerOnRight(order, 'mage', id)),
+    [false, true, false, true]
+  )
   assert.equal(speakerOnRight(['ridgeHe', 'ridgeLetter'], 'hero', 'ridgeLetter'), true)
   const tent = '「六家人，六顶帐。剩下一顶谁背来的？」\n面包师「你。」\n「那可奇怪了。」'
   show(s, 'saltShuo', '六顶帐，两根杆', tent)

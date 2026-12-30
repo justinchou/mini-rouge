@@ -324,7 +324,10 @@ test('星灯依次点亮，银灯保留中性色，龙吟的两短三长可纠�
     assert.ok(!note(0).visible)
     for (const [step, id] of ['', '1', '2', '0'].entries()) {
       if (id) choose(id)
-      assert.deepEqual(lamps.map((m) => m.material.color.r > 1), [step > 0, step > 1, step > 2])
+      assert.deepEqual(
+        lamps.map((m) => m.material.color.r > 1),
+        [step > 0, step > 1, step > 2]
+      )
       const colors = lamps.map((m) => new Vector3().fromBufferAttribute(m.geometry.getAttribute('color'), 0))
       assert.ok(colors[0].x > colors[0].z * 3)
       assert.ok(colors[2].z > colors[2].x * 3)
