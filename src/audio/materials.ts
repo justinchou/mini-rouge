@@ -1,5 +1,5 @@
 // 每种声源只在首次用到时生成一份单声道干声。叠音、左右位置与接触时刻由 Web Audio 负责。
-const rate = 24000
+export const rate = 24000
 const tau = Math.PI * 2
 const clip = (seconds: number) => new Float32Array(Math.ceil(rate * seconds))
 const rand = () => Math.random() * 2 - 1
@@ -185,29 +185,33 @@ const buffers = new Map<Material, AudioBuffer>()
 export function sample(ac: BaseAudioContext, id: Material) {
   let buffer = buffers.get(id)
   if (!buffer) {
-    const a = sources[id]()
-    buffer = ac.createBuffer(1, a.length, rate)
-    const data = buffer.getChannelData(0)
     const loop = id === 'rain' || id === 'surf' || id === 'wind' || id === 'rustle'
-    if (!loop) {
-      // 在干声中烘入不等间距的早反射，避免移动端每一击再加卷积节点。
-      for (const [lag, gain] of [
-        [311, 0.16],
-        [479, -0.134],
-        [862, 0.108],
-        [1273, -0.076],
-        [2129, 0.048]
-      ]) {
-        for (let i = lag; i < a.length; i++) a[i] += gain * a[i - lag]
-      }
-    }
-    let peak = 0
-    for (const v of a) peak = Math.max(peak, Math.abs(v))
-    for (let i = 0; i < a.length; i++) {
-      const env = loop ? 1 : Math.min(1, i / 12, (a.length - 1 - i) / 96)
-      data[i] = (a[i] * env) / (peak || 1)
-    }
+    buffer = renderSample(ac, sources[id](), loop)
     buffers.set(id, buffer)
+  }
+  return buffer
+}
+
+export function renderSample(ac: BaseAudioContext, a: Float32Array, loop = false) {
+  const buffer = ac.createBuffer(1, a.length, rate)
+  const data = buffer.getChannelData(0)
+  if (!loop) {
+    // 在干声中烘入不等间距的早反射，避免移动端每一击再加卷积节点。
+    for (const [lag, gain] of [
+      [311, 0.16],
+      [479, -0.134],
+      [862, 0.108],
+      [1273, -0.076],
+      [2129, 0.048]
+    ]) {
+      for (let i = lag; i < a.length; i++) a[i] += gain * a[i - lag]
+    }
+  }
+  let peak = 0
+  for (const v of a) peak = Math.max(peak, Math.abs(v))
+  for (let i = 0; i < a.length; i++) {
+    const env = loop ? 1 : Math.min(1, i / 12, (a.length - 1 - i) / 96)
+    data[i] = (a[i] * env) / (peak || 1)
   }
   return buffer
 }
