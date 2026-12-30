@@ -60,7 +60,7 @@ area('church', {
 area('tower', {
   towerBack: ['回迷雾森林', 'exit'],
   watcher: ['钟灵', 'enemy', 'watcher'],
-  dragon: ['晨钟幼龙', 'enemy', 'dragon'],
+  dragon: ['受困幼龙', 'object'],
   tChest: ['钟匠宝箱', 'chest'],
   altar: ['观星台', 'rest'],
   echo: ['回音石', 'puzzle'],
@@ -81,7 +81,7 @@ export function visible(s: GameState, id: string): boolean {
   if (!roomVisible(s, id)) return false
   const land = landFor(id)
   if (land) return landReady(land) && canEnterLand(s, land) && lands[land].visible(s, id)
-  if (p.kind === 'enemy') return !s.flags[id]
+  if (p.kind === 'enemy' || id === 'dragon') return !s.flags[id]
   if (['net', 'mage', 'healer', 'mushroom', 'flour'].includes(id)) return !s.flags[id]
   return true
 }
@@ -154,7 +154,7 @@ export function objective(s: GameState): { text: string; ids: string[] } {
       if (!f.star && !f.echo) return target('在观星台点亮三盏星灯', 'altar')
       if (!f.echo) return target('在回音石上回应龙吟', 'echo')
       if (!f.sentinel) return target('通过铜卫长的试炼', 'sentinel')
-      if (!f.dragon) return target('解开幼龙身上的钟绳和卡扣', 'dragon')
+      if (!f.dragon) return target('帮幼龙解开红绳结和铜卡扣', 'dragon')
       return target('敲响晨钟，呼唤黎明')
   }
 }
@@ -272,9 +272,9 @@ export function skillsFor(s: GameState, actor: Role): Skill[] {
     if (b.lock > 0) knots.push({ id: 'lock', name: '铜卡扣' })
     skill('untie', '松解', 0, '小心拆开一层束缚', knots)
     if (actor === 'ranger' && b.rope > 0)
-      skill('shoot', '穿绳箭', 3, '精准划开三层绳结', [{ id: 'rope', name: '红绳结' }])
+      skill('shoot', '穿绳箭', 3, '避开龙翼，划开三层红绳结', [{ id: 'rope', name: '红绳结' }])
     if (actor === 'mage' && b.lock > 0)
-      skill('spark', '解扣电光', 3, '震开三层卡扣', [{ id: 'lock', name: '铜卡扣' }])
+      skill('spark', '解扣电光', 3, '引微电流，弹开三层铜卡扣', [{ id: 'lock', name: '铜卡扣' }])
   } else {
     const canPry = active.some((e) => wedgeBonus(s, a, e.kind))
     const tip = canPry ? '，对可拆机关额外造成 ' + WEDGE.power + ' 点伤害' : ''

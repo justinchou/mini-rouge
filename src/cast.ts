@@ -282,11 +282,12 @@ export class Cast {
         beast('riveter', 'ridgeRivets1', 6.67, 1, 0.69, 0.327, -0.2)
       } else if (id === 'harborCrab' && !s.flags.harborCrab) beast('sailCrab', 'harborCrab0', x, z)
       else if (id === 'saltBeast') beast('packBeast', 'old', x, z, 0.88)
+      else if (id === 'dragon') beast('dragon', 'dragon0', x, z, 0.88, 0, -0.45)
       else if (POINTS[id].kind === 'enemy' && POINTS[id].monster && !s.flags[id]) {
         const kind = POINTS[id].monster!
         const key = (id === 'summitDrum' ? 'chorusDrum' : id) + '0'
-        const pawn = beast(kind, key, x, z, kind === 'dragon' ? 0.88 : 0.8)
-        if (['wolf', 'boar', 'rat', 'lynx', 'dragon', 'packBeast'].includes(kind)) this.watching.push(pawn)
+        const pawn = beast(kind, key, x, z)
+        if (['wolf', 'boar', 'rat', 'lynx', 'packBeast'].includes(kind)) this.watching.push(pawn)
         if (id === 'rat' || id === 'watcher' || id === 'ghost')
           beast(kind, id + '1', x + 1.12, z - 0.58, 0.73, 0, -0.31)
       }
