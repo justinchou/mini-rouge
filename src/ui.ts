@@ -56,6 +56,10 @@ import {
   Moon,
   CirclePause,
   TentTree,
+  Mail,
+  Package,
+  Sailboat,
+  ShipWheel,
   type IconNode
 } from 'lucide'
 import { muted, scoreOff, effectsOff } from './music'
@@ -63,6 +67,8 @@ import { battleOrder, canArrange, frontCount } from '../shared/formation'
 import { orderFor, planHint } from '../shared/combat'
 import { pointName, roleName } from '../shared/roles'
 import { instrument } from './ui/instruments'
+import { guests, isGuest, passages, speakerOnRight } from './dialogue'
+import { portrait } from './ui/portraits'
 import { adventureButtons, archive, routeLog } from './ui/journey'
 import { destinations } from '../shared/journey'
 import { landReady } from '../shared/lands'
@@ -141,6 +147,10 @@ const icons: Record<string, IconNode> = {
   key: KeyRound,
   save: CloudCheck,
   moon: Moon,
+  letter: Mail,
+  box: Package,
+  boat: Sailboat,
+  wheel: ShipWheel,
   tent: TentTree
 }
 export function icon(name: string, size = 20) {
@@ -404,7 +414,34 @@ export function dialogue(s: GameState, last = '') {
       ''
     )
   const wide = display.art || display.controls
-  return `<section class="dialog ${p.kind}${wide ? ' illustrated' : ''}" role="dialog" aria-label="${esc(p.title)}" data-scene="${p.point}"><header><div>${icon(p.kind === 'puzzle' ? 'key' : p.kind === 'ending' ? 'sun' : 'feather', 19)} ${esc(p.speaker || p.title)}</div>${close}</header><div class="speech" aria-live="polite">${p.speaker && p.title !== p.speaker ? '<small>' + esc(p.title) + '</small>' : ''}${esc(display.text ?? p.text)}</div>${display.art ? '<div class="figure">' + display.art + '</div>' : ''}<div class="choices">${buttons}</div></section>`
+  const lines = passages(s, display.text)
+  const speakers = [...new Set(lines.flatMap((line) => (line.speaker ? [line.speaker] : [])))]
+  const lead = s.party[0].id
+  const single = lines.length === 1 && lines[0].speaker && !wide && !p.canClose
+  const form = single ? 'talking' : speakers.length ? 'exchange' : !wide && !p.canClose ? 'tale' : ''
+  const body = lines
+    .map(({ text, speaker, name, prefix = '', hidden }) => {
+      if (!speaker || !name) {
+        const words = text.trim()
+        return speakers.length && words
+          ? text.replace(words, () => `<span class="aside">${esc(words)}</span>`)
+          : esc(text)
+      }
+      const self = speaker === lead || speaker === 'childhood'
+      const right = speakerOnRight(speakers, lead, speaker)
+      const who = hidden ? 'unknown' : self ? 'self' : Object.hasOwn(ROLES, speaker) ? 'ally-' + speaker : 'local'
+      const face = hidden ? icon('help', 32) : isGuest(speaker) ? icon(guests[speaker].icon) : portrait(speaker, lead)
+      const label = esc(name)
+      const nametag = `<b class="signature" data-name="${label}">${esc(prefix)}</b>`
+      return `<span class="turn ${who}${right ? ' right' : ''}" role="group" aria-label="${label}"><span class="likeness" aria-hidden="true">${face}</span><span class="balloon">${nametag}${esc(text.slice(prefix.length))}</span></span>`
+    })
+    .join('')
+  const emblem = p.kind === 'puzzle' ? 'key' : p.kind === 'ending' ? 'sun' : 'feather'
+  const header =
+    single && p.title === lines[0].name
+      ? ''
+      : `<header><div>${icon(emblem, 19)} ${esc(p.title)}</div>${close}</header>`
+  return `<section class="dialog ${p.kind} ${form}${wide ? ' illustrated' : ''}" role="dialog" aria-label="${esc(p.title)}" data-scene="${esc(p.point)}">${header}<div class="speech" aria-live="polite">${body}</div>${display.art ? '<div class="figure">' + display.art + '</div>' : ''}<div class="choices">${buttons}</div></section>`
 }
 export function finish(s: GameState) {
   const count = quests(s).filter((q) => q.done).length
